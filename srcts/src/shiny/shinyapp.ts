@@ -26,6 +26,7 @@ import { removeModal, showModal } from "./modal";
 import { removeNotification, showNotification } from "./notifications";
 import type { ReconnectPermission } from "./reconnectControl";
 import { peekAllowReconnect, ReconnectControl } from "./reconnectControl";
+import { ReconnectDelay } from "./reconnectDelay";
 import { hideReconnectDialog, showReconnectDialog } from "./reconnectDialog";
 import type { HtmlDep } from "./render";
 import { renderContentAsync, renderHtmlAsync } from "./render";
@@ -37,6 +38,7 @@ type ResponseValue = UploadEndValue | UploadInitValue;
 type Handler = (message: any) => Promise<void> | void;
 
 type ShinyWebSocket = WebSocket & {
+  // Set by shiny-server-client; no longer consulted (see onDisconnected()).
   allowReconnect?: boolean;
 };
 
@@ -173,6 +175,10 @@ class ShinyApp {
     if (value === false) hideReconnectDialog();
   }
 
+  // True once reconnect() has been called: every socket after the first
+  // belongs to a reconnect and opens with `resume` instead of `init`.
+  private $reconnecting = false;
+
   constructor() {
     this._init();
   }
@@ -207,13 +213,14 @@ class ShinyApp {
     if (this.isConnected())
       throw "Attempted to reconnect, but already connected.";
 
-    // We're about to `init` a new session on the server, which restarts every
+    // We're about to `resume` a new session on the server, which restarts every
     // output's progress lifecycle. Drop the state we accumulated for the
     // previous session so those messages aren't seen as illegal transitions.
     this.$outputProgress.reset();
     this.$outputProgress.markInitial(Object.keys(this.$bindings));
     this._updateProgress();
 
+    this.$reconnecting = true;
     this.$socket = this.createSocket();
     this.$initialInput = $.extend({}, this.$inputValues);
     this.$updateConditionals();
@@ -264,11 +271,14 @@ class ShinyApp {
 
       this.onConnected();
 
+      // A reconnecting client says so, so the server seeds restoreInput()
+      // from these inputs instead of the URL's bookmark. See srcts/PROTOCOL.md.
       socket.send(
-        JSON.stringify({
-          method: "init",
-          data: this.$initialInput,
-        }),
+        JSON.stringify(
+          this.$reconnecting
+            ? { method: "resume", data: { inputs: this.$initialInput } }
+            : { method: "init", data: this.$initialInput },
+        ),
       );
 
       while (this.$pendingMessages.length) {
@@ -357,34 +367,9 @@ class ShinyApp {
     this.reconnectControl.schedule(delay, () => this.reconnect());
   }
 
-  // How long should we wait before trying the next reconnection?
-  // The delay will increase with subsequent attempts.
-  // .next: Return the time to wait for next connection, and increment counter.
-  // .reset: Reset the attempt counter.
-  reconnectDelay = (function () {
-    let attempts = 0;
-    // Time to wait before each reconnection attempt. If we go through all of
-    // these values, repeated use the last one. Add 500ms to each one so that
-    // in the last 0.5s, it shows "..."
-    const delays = [1500, 1500, 2500, 2500, 5500, 5500, 10500];
-
-    return {
-      next: function () {
-        let i = attempts;
-        // Instead of going off the end, use the last one
-
-        if (i >= delays.length) {
-          i = delays.length - 1;
-        }
-
-        attempts++;
-        return delays[i];
-      },
-      reset: function () {
-        attempts = 0;
-      },
-    };
-  })();
+  // How long to wait before the next reconnection attempt, and whether the
+  // attempts have run out. Reset when the server answers, not on socket open.
+  reconnectDelay = new ReconnectDelay();
 
   onDisconnected(reloading = false): void {
     // Add gray-out overlay, if not already present
@@ -393,24 +378,23 @@ class ShinyApp {
     }
     $("#shiny-disconnected-overlay").toggleClass("reloading", reloading);
 
-    // To try a reconnect, both the app and the connection layer
-    // (this.$socket.allowReconnect) must allow it, or
-    // session$allowReconnect("force") was called (for testing).
-    if (
-      this.reconnectControl.shouldRetry(this.$socket!.allowReconnect === true)
-    ) {
-      const delay = this.reconnectDelay.next();
-
-      /* eslint-disable-next-line @typescript-eslint/no-floating-promises */
-      showReconnectDialog(delay, () => this.reconnectControl.allow !== false);
-      this.$scheduleReconnect(delay);
+    // srcts/PROTOCOL.md, "Client retry rule". After the last attempt the
+    // overlay stays and the notification goes.
+    if (!this.reconnectControl.shouldRetry(true)) return;
+    if (this.reconnectDelay.exhausted()) {
+      hideReconnectDialog();
+      return;
     }
+    const delay = this.reconnectDelay.next();
+
+    /* eslint-disable-next-line @typescript-eslint/no-floating-promises */
+    showReconnectDialog(delay, () => this.reconnectControl.allow !== false);
+    this.$scheduleReconnect(delay);
   }
 
   onConnected(): void {
     $("#shiny-disconnected-overlay").remove();
     hideReconnectDialog();
-    this.reconnectDelay.reset();
   }
 
   // NB: Including blobs will cause IE to break!
@@ -751,6 +735,7 @@ class ShinyApp {
     // * However, `_sendMessagesToHandlers()` will adjust the `this` context to the same _`this`_.
 
     addMessageHandler("values", async (message: { [key: string]: any }) => {
+      this.reconnectDelay.reset();
       this._updateProgress();
 
       for (const key in message) {
@@ -900,6 +885,7 @@ class ShinyApp {
           sessionId: message.sessionId,
         };
         if (message.user) setShinyUser(message.user);
+        this.reconnectDelay.reset();
         $(document).trigger("shiny:sessioninitialized");
       },
     );

@@ -27,9 +27,14 @@ import { removeNotification, showNotification } from "./notifications";
 import type { ReconnectPermission } from "./reconnectControl";
 import { peekAllowReconnect, ReconnectControl } from "./reconnectControl";
 import { ReconnectDelay } from "./reconnectDelay";
-import { hideReconnectDialog, showReconnectDialog } from "./reconnectDialog";
+import {
+  hideReconnectDialog,
+  showReconnectDialog,
+  showReconnectFailedDialog,
+} from "./reconnectDialog";
 import type { HtmlDep } from "./render";
 import { renderContentAsync, renderHtmlAsync } from "./render";
+import { unloadOnPageHide } from "./resumeUnload";
 import type { WherePosition } from "./singletons";
 
 import { OutputProgressReporter } from "./outputProgress";
@@ -135,6 +140,10 @@ class ShinyApp {
     sessionId: string;
   } | null = null;
 
+  // Token of this session's saved state, from `config`; null when resume is
+  // off. Memory only: a reload starts fresh (srcts/PROTOCOL.md, "Saved state").
+  $resumeToken: string | null = null;
+
   // Cached input values
   $inputValues: InputValues = {};
 
@@ -194,11 +203,36 @@ class ShinyApp {
     this.$initialInput = initialInput;
     $.extend(this.$inputValues, initialInput);
 
+    // Best effort: the socket may already be gone, and then the record
+    // lives to its 24-hour limit.
+    window.addEventListener("pagehide", (event) => {
+      if (!unloadOnPageHide(event.persisted, this.$resumeToken)) return;
+      if (!this.$socket) return;
+      try {
+        this.$socket.send(
+          JSON.stringify({
+            method: "unload",
+            args: [],
+            tag: this.$nextRequestId++,
+          }),
+        );
+      } catch {
+        // Nothing to do; see above.
+      }
+    });
+
     this.$updateConditionals();
   }
 
   isConnected(): boolean {
     return !!this.$socket;
+  }
+
+  // The "Try again" link once the attempts have run out: a fresh schedule,
+  // and the token this page still holds.
+  retryReconnect(): void {
+    this.reconnectDelay.reset();
+    this.reconnect();
   }
 
   reconnect(): void {
@@ -276,7 +310,15 @@ class ShinyApp {
       socket.send(
         JSON.stringify(
           this.$reconnecting
-            ? { method: "resume", data: { inputs: this.$initialInput } }
+            ? {
+                method: "resume",
+                data: {
+                  inputs: this.$initialInput,
+                  ...(this.$resumeToken !== null
+                    ? { token: this.$resumeToken }
+                    : {}),
+                },
+              }
             : { method: "init", data: this.$initialInput },
         ),
       );
@@ -379,10 +421,11 @@ class ShinyApp {
     $("#shiny-disconnected-overlay").toggleClass("reloading", reloading);
 
     // srcts/PROTOCOL.md, "Client retry rule". After the last attempt the
-    // overlay stays and the notification goes.
+    // overlay stays and the notification offers Try again.
     if (!this.reconnectControl.shouldRetry(true)) return;
     if (this.reconnectDelay.exhausted()) {
-      hideReconnectDialog();
+      /* eslint-disable-next-line @typescript-eslint/no-floating-promises */
+      showReconnectFailedDialog();
       return;
     }
     const delay = this.reconnectDelay.next();
@@ -879,16 +922,33 @@ class ShinyApp {
 
     addMessageHandler(
       "config",
-      (message: { workerId: string; sessionId: string; user?: string }) => {
+      (message: {
+        workerId: string;
+        sessionId: string;
+        user?: string;
+        resumeToken?: string | null;
+      }) => {
         this.config = {
           workerId: message.workerId,
           sessionId: message.sessionId,
         };
+        this.$resumeToken = message.resumeToken ?? null;
+        // enableResume() implies allowReconnect(TRUE).
+        if (this.$resumeToken !== null) this.$allowReconnect = true;
         if (message.user) setShinyUser(message.user);
         this.reconnectDelay.reset();
         $(document).trigger("shiny:sessioninitialized");
       },
     );
+
+    addMessageHandler("resumed", (message: "snapshot" | "inputs") => {
+      this.reconnectDelay.reset();
+      $(document).trigger({
+        type: "shiny:resumed",
+        // @ts-expect-error; Can not remove info on a established, malformed Event object
+        resumed: message,
+      });
+    });
 
     addMessageHandler("busy", (message: "busy" | "idle") => {
       if (message === "busy") {

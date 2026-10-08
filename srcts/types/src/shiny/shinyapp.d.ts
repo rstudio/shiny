@@ -33,6 +33,7 @@ declare class ShinyApp {
         workerId: string;
         sessionId: string;
     } | null;
+    $resumeToken: string | null;
     $inputValues: InputValues;
     $initialInput: InputValues | null;
     $bindings: {
@@ -62,6 +63,7 @@ declare class ShinyApp {
     constructor();
     connect(initialInput: InputValues): void;
     isConnected(): boolean;
+    retryReconnect(): void;
     reconnect(): void;
     createSocket(): ShinyWebSocket;
     startActionQueueLoop(): void;

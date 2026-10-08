@@ -148,7 +148,7 @@ test_that("a valid token restores, sends `resumed` before any values, logs, dele
   spy <- new_spy("obs", "txt")
   expect_message(
     res <- resume_real(counter_app(spy), resume_data(token, list(`plus:shiny.action` = 3, txt = "typed")), spy = spy),
-    "^Resumed: restored 1 values and 2 inputs; 1 event handlers skipped, 0 re-ran"
+    "^Resumed: restored 1 values and 2 inputs; 1 event handlers held back"
   )
   expect_identical(res$outcome, "snapshot")
   expect_setequal(spy$received, c("plus", "txt"))     # onInputReceived fires on resume
@@ -212,6 +212,77 @@ test_that("a record of another format falls through to inputs-only", {
   expect_message(resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list())), "from inputs only: record unreadable")
   store$write(key, "not a list")
   expect_message(resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list())), "from inputs only: record unreadable: not a list")
+})
+
+test_that("changed R files without appVersion resume from inputs only before the server function runs", {
+  local_snapshot_store_dir()
+  dir <- local_app_dir()
+  writeLines("v <- 1", file.path(dir, "app.R"))
+  token <- closed_counter_session()
+  writeLines("v <- 2", file.path(dir, "app.R"))
+  expect_message(res <- resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list())),
+                 "from inputs only: app code changed")
+  expect_identical(res$outcome, "inputs")
+})
+
+test_that("with an unchanged explicit appVersion, changed R files still restore", {
+  local_snapshot_store_dir()
+  dir <- local_app_dir()
+  local_enable_resume(appVersion = "1")
+  writeLines("v <- 1", file.path(dir, "app.R"))
+  token <- closed_counter_session()
+  writeLines("v <- 2", file.path(dir, "app.R"))
+  expect_message(res <- resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list())),
+                 "^Resumed: restored 1 values")
+  expect_identical(res$outcome, "snapshot")
+})
+
+test_that("non-R file changes without appVersion still restore", {
+  local_snapshot_store_dir()
+  dir <- local_app_dir()
+  writeLines("v <- 1", file.path(dir, "app.R"))
+  writeLines("a", file.path(dir, "data.csv"))
+  token <- closed_counter_session()
+  writeLines("b", file.path(dir, "data.csv"))
+  expect_message(res <- resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list())),
+                 "^Resumed: restored 1 values")
+})
+
+test_that("decoding keeps NULL values and names the source that fails", {
+  rec <- list(sources = list(a = list(bytes = serialize(NULL, NULL)), b = list(bytes = serialize(1, NULL))))
+  out <- snapshot_decode_sources(rec)
+  expect_true("value" %in% names(out$sources$a))
+  expect_null(out$sources$a$value)
+  expect_identical(out$sources$b$value, 1)
+  expect_null(out$sources$b$bytes)                     # not held twice
+  rec$sources$b$bytes <- as.raw(1:3)
+  expect_error(snapshot_decode_sources(rec), "source `b` could not be decoded")
+})
+
+test_that("a record's `omitted` is optional but must be character", {
+  rec <- list(identity = list(), complete = TRUE)
+  expect_null(snapshot_shape_problem(rec))
+  rec$omitted <- list("x")
+  expect_identical(snapshot_shape_problem(rec), "`omitted` is not character")
+})
+
+test_that("a saved value that cannot be decoded resumes from inputs only before the server function runs", {
+  local_snapshot_store_dir()
+  token <- closed_counter_session()
+  store <- snapshot_store(); key <- snapshot_record_key(token)
+  rec <- store$read(key)
+  rec$sources[["|reactiveVal|count"]]$bytes <- as.raw(c(1, 2, 3))
+  store$write(key, rec)
+  runs <- 0
+  app <- function(input, output, session) {
+    runs <<- runs + 1
+    counter_app(new_spy("obs", "txt"))(input, output, session)
+  }
+  expect_message(res <- resume_real(app, resume_data(token, list())),
+                 "from inputs only: record unreadable: source `\\|reactiveVal\\|count` could not be decoded")
+  expect_identical(res$outcome, "inputs")
+  expect_identical(runs, 1)
+  expect_null(store$read(key))
 })
 
 test_that("an incomplete record resumes from inputs only with its first blocked reason, and is deleted", {
@@ -286,7 +357,11 @@ test_that("a resume records its counts as an OTel log event carrying the session
       logged[[length(logged) + 1L]] <<- list(msg = msg, attributes = attributes)
     }
   )
-  res <- resume_real(counter_app(new_spy("obs", "txt")), resume_data(token, list(`plus:shiny.action` = 3, txt = "typed")))
+  app <- function(input, output, session) {
+    counter_app(new_spy("obs", "txt"))(input, output, session)
+    session$onResume(function(info) NULL)
+  }
+  res <- resume_real(app, resume_data(token, list(`plus:shiny.action` = 3, txt = "typed")))
   event <- Filter(function(l) identical(l$msg, "Resume"), logged)
   expect_length(event, 1)
   attrs <- event[[1]]$attributes
@@ -294,9 +369,11 @@ test_that("a resume records its counts as an OTel log event carrying the session
   expect_identical(attrs$shiny.resume.resumed, "snapshot")
   expect_identical(attrs$shiny.resume.values, 1L)
   expect_identical(attrs$shiny.resume.skipped, 1L)
+  expect_null(attrs$shiny.resume.reran)
+  expect_identical(attrs$shiny.resume.callbacks, 1L)
 })
 
-test_that("the log line counts values, inputs, skipped and re-run handlers", {
+test_that("the log line counts restored values and inputs and held-back handlers", {
   make <- function(spy) { force(spy); function(input, output, session) {
     count <- reactiveVal(0)
     observeEvent(input$plus, count(count() + 1))
@@ -304,9 +381,8 @@ test_that("the log line counts values, inputs, skipped and re-run handlers", {
   }}
   token <- NULL
   rt <- snapshot_roundtrip(make(new_spy()), function(s) s$setInputs(plus = 1, login = 1))
-  lines <- snapshot_resume_log(rt$outcome)
-  expect_identical(lines[[1]], "Resumed: restored 1 values and 2 inputs; 1 event handlers skipped, 1 re-ran")
-  expect_match(lines[[2]], "assigns closure variables")
+  expect_identical(snapshot_resume_log(rt$outcome),
+                   "Resumed: restored 1 values and 2 inputs; 2 event handlers held back")
   expect_identical(snapshot_resume_log(list(resumed = "inputs", cause = "no saved state")),
                    "Resumed from inputs only: no saved state")
 })
@@ -377,7 +453,7 @@ test_that("with resume off, a `resume` with a token is answered as init without 
   withr::local_envvar(SHINY_RESUME = "FALSE")
   local_mocked_bindings(snapshot_store = function() stop("the store must not be read"))
   runs <- 0; seen <- NULL
-  runs2 <- list2env(list(n = 0))   # an environment: `<<-` would be a hazard
+  runs2 <- list2env(list(n = 0))
   server <- function(input, output, session) {
     runs <<- runs + 1
     observe(seen <<- input$plus)
@@ -415,6 +491,7 @@ test_that("a resumed session logs outputs a held-back handler would have defined
   expect_message(resume_real(app, resume_data(token, page)),
                  "Outputs on the page with no definition after resume: plot")
   expect_match(seen, "rule 3", all = FALSE)
+  expect_match(seen, "session$onResume()", fixed = TRUE, all = FALSE)
   expect_message(resume_real(app, resume_data(snapshot_token_new(), page)),
                  "from inputs only: no saved state\nOutputs on the page with no definition after resume: plot")
   msgs <- character(0)
@@ -429,4 +506,125 @@ test_that("the log adds the undefined-outputs line only when there are some", {
   expect_identical(snapshot_resume_log(list(resumed = "inputs", cause = "x"), "p"),
                    c("Resumed from inputs only: x", "Outputs on the page with no definition after resume: p"))
   expect_identical(snapshot_resume_log(list(resumed = "inputs", cause = "x")), "Resumed from inputs only: x")
+})
+
+test_that("onResume() callbacks run before `resumed` is sent and before any observer, with restored = TRUE", {
+  local_snapshot_store_dir()
+  token <- closed_counter_session()
+  spy <- new_spy("obs", "txt")
+  ws <- fake_ws()
+  seen <- NULL
+  app <- function(input, output, session) {
+    counter_app(spy)(input, output, session)
+    session$onResume(function(info) {
+      seen <<- list(info = info, resumedSent = length(sent_of(ws, "resumed")), txtRuns = spy$txt)
+    })
+  }
+  expect_message(resume_real(app, resume_data(token, list(`plus:shiny.action` = 3, txt = "typed")), ws = ws),
+                 "^Resumed: restored 1 values")
+  expect_identical(seen, list(info = list(restored = TRUE), resumedSent = 0L, txtRuns = 0))
+  expect_length(sent_of(ws, "resumed"), 1)
+})
+
+test_that("an inputs-only resume runs onResume() callbacks with restored = FALSE", {
+  local_snapshot_store_dir()
+  seen <- NULL
+  app <- function(input, output, session) session$onResume(function(info) seen <<- info)
+  expect_message(resume_real(app, resume_data(snapshot_token_new(), list())), "from inputs only: no saved state")
+  expect_identical(seen, list(restored = FALSE))
+})
+
+test_that("an error in an onResume() callback ends the session for good and `resumed` is not sent", {
+  local_snapshot_store_dir()
+  token <- closed_counter_session()
+  app <- function(input, output, session) {
+    counter_app(new_spy("obs", "txt"))(input, output, session)
+    session$onResume(function(info) stop("rebuild failed"))
+  }
+  handlers <- createAppHandlers(NULL, function() app)
+  ws <- fake_httpuv_ws(); handlers$ws(ws)
+  suppressWarnings(expect_error(
+    ws$callbacks$message(FALSE, sprintf('{"method":"resume","data":{"token":"%s","inputs":{}}}', token)),
+    "rebuild failed"
+  ))
+  expect_length(sent_of(ws, "resumed"), 0)
+  expect_identical(sent_of(ws, "allowReconnect")[[1]]$allowReconnect, FALSE)
+  expect_null(snapshot_store()$read(snapshot_record_key(token)))
+  expect_null(snapshot_store()$read(snapshot_record_key(ws$sent()[[1]]$config$resumeToken)))
+})
+
+test_that("a server function that errors on resume runs no onResume() callbacks and sends no `resumed`", {
+  local_snapshot_store_dir()
+  token <- closed_counter_session()
+  ran <- FALSE
+  app <- function(input, output, session) {
+    session$onResume(function(info) ran <<- TRUE)
+    stop("server boom")
+  }
+  handlers <- createAppHandlers(NULL, function() app)
+  ws <- fake_httpuv_ws(); handlers$ws(ws)
+  suppressWarnings(expect_error(
+    ws$callbacks$message(FALSE, sprintf('{"method":"resume","data":{"token":"%s","inputs":{}}}', token)),
+    "server boom"
+  ))
+  expect_false(ran)
+  expect_length(sent_of(ws, "resumed"), 0)
+})
+
+test_that("a source with no saved value ends the session for good after the server function, with nothing saved", {
+  local_snapshot_store_dir()
+  token <- closed_counter_session()
+  ran <- FALSE
+  app <- function(input, output, session) {
+    counter_app(new_spy("obs", "txt"))(input, output, session)
+    added <- reactiveVal("new")
+    session$onResume(function(info) ran <<- TRUE)
+  }
+  handlers <- createAppHandlers(NULL, function() app)
+  ws <- fake_httpuv_ws(); handlers$ws(ws)
+  expect_message(
+    suppressWarnings(expect_error(
+      ws$callbacks$message(FALSE, sprintf('{"method":"resume","data":{"token":"%s","inputs":{}}}', token)),
+      class = "shiny_resume_failed"
+    )),
+    "Resume failed after the server function ran: \\|reactiveVal\\|added \\(no saved value\\)"
+  )
+  expect_false(ran)
+  expect_length(sent_of(ws, "resumed"), 0)
+  expect_identical(sent_of(ws, "allowReconnect")[[1]]$allowReconnect, FALSE)
+  newToken <- ws$sent()[[1]]$config$resumeToken
+  ws$callbacks$close()
+  expect_null(snapshot_store()$read(snapshot_record_key(token)))
+  expect_null(snapshot_store()$read(snapshot_record_key(newToken)))
+})
+
+test_that("the first replacement record follows the first flush and keeps the checkpoint's inputs", {
+  local_snapshot_store_dir()
+  app <- function(input, output, session) {
+    count <- reactiveVal(0)
+    observeEvent(input$plus, count(count() + 1))
+    late <- NULL
+    observe({ if (is.null(late)) late <<- reactiveVal(5, label = "late") })
+  }
+  live <- live_session(app, inputs = list(`plus:shiny.action` = 0))
+  for (i in 1:3) live_set(live$session, `plus:shiny.action` = i)
+  token <- live_close(live)
+  res <- resume_real(app, resume_data(token, list(`plus:shiny.action` = 4)))
+  newToken <- res$ws$sent()[[1]]$config$resumeToken
+  rec <- snapshot_store()$read(snapshot_record_key(newToken))
+  expect_true("|reactiveVal|late" %in% names(rec$sources))   # created in the first flush
+  expect_equal(as.numeric(rec$inputs$plus), 3)                # before the live click applies
+})
+
+test_that("an old session in this process cannot recreate a record a newer session claimed", {
+  local_snapshot_store_dir()
+  spy <- new_spy("obs", "txt")
+  live <- live_session(counter_app(spy), outputs = "n")
+  live$session$.snapshotRegistry$writeNow()
+  key <- live_key(live)
+  token <- live$ws$sent()[[1]]$config$resumeToken
+  resume_real(counter_app(spy), resume_data(token, list()))
+  expect_null(snapshot_store()$read(key))
+  live$session$wsClosed()                               # the old socket's close arrives late
+  expect_null(snapshot_store()$read(key))
 })

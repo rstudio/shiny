@@ -155,11 +155,12 @@ ReactiveVal <- R6Class(
       if (!is.null(reg)) {
         snapshot_track_val(self, reg)
         reg$registerSource(self, "reactiveVal", identity, domain, initial = value,
-          apply = function(record) private$value <- unserialize(record$bytes))
+          apply = self$.snapshot$apply)
       }
     },
     get = function() {
       if (private$.destroyed) stop(destroyedReactiveError(private$label))
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       private$dependents$register()
 
       if (private$frozen)
@@ -169,6 +170,7 @@ ReactiveVal <- R6Class(
     },
     set = function(value) {
       if (private$.destroyed) stop(destroyedReactiveError(private$label))
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       if (identical(private$value, value)) {
         return(invisible(FALSE))
       }
@@ -304,7 +306,9 @@ ReactiveVal <- R6Class(
 #'
 #' @export
 reactiveVal <- function(value = NULL, label = NULL) {
-  site <- snapshot_call_site(sys.call(), sys.parent())
+  # Retaining the caller's environment here would keep it alive with the source.
+  call <- sys.call()
+  frame <- sys.parent()
   call_srcref <- get_call_srcref()
   explicitLabel <- label
   if (missing(label)) {
@@ -315,7 +319,8 @@ reactiveVal <- function(value = NULL, label = NULL) {
   }
 
   rv <- ReactiveVal$new(value, label,
-    identity = snapshot_source_label(call_srcref, explicit = explicitLabel, site = site))
+    identity = snapshot_source_label(call_srcref, explicit = explicitLabel,
+      site = snapshot_call_site(call, frame)))
   if (!is.null(call_srcref)) {
     rv$.otelAttrs <- otel_srcref_attributes(call_srcref, fn_name = "reactiveVal")
   }
@@ -486,6 +491,7 @@ ReactiveValues <- R6Class(
 
     get = function(key) {
       if (.destroyed) stop(destroyedReactiveError(.label))
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       # get value right away to use for logging
       keyValue <- .values$get(key)
 
@@ -510,6 +516,7 @@ ReactiveValues <- R6Class(
 
     set = function(key, value, force = FALSE) {
       if (.destroyed) stop(destroyedReactiveError(.label))
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       # if key exists
       #   if it is the same value, return
       #
@@ -611,6 +618,7 @@ ReactiveValues <- R6Class(
     },
 
     names = function() {
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       if (!isTRUE(.hasRetrieved$names)) {
         domain <- getDefaultReactiveDomain()
         rLog$defineNames(.reactId, .nameOrder, .label, domain)
@@ -665,6 +673,7 @@ ReactiveValues <- R6Class(
     },
 
     toList = function(all.names=FALSE) {
+      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       listValue <- .values$mget(.nameOrder)
       if (!all.names) {
         listValue <- listValue[!grepl("^\\.", base::names(listValue))]
@@ -780,7 +789,6 @@ ReactiveValues <- R6Class(
 #' @seealso [isolate()] and [is.reactivevalues()].
 #' @export
 reactiveValues <- function(..., .label = NULL) {
-  site <- snapshot_call_site(sys.call(), sys.parent())
   args <- list2(...)
   if ((length(args) > 0) && (is.null(names(args)) || any(names(args) == "")))
     rlang::abort("All arguments passed to reactiveValues() must be named.")
@@ -806,7 +814,10 @@ reactiveValues <- function(..., .label = NULL) {
   # After mset(), so a saved value wins over the constructor's initial values.
   reg <- snapshot_registry(getDefaultReactiveDomain())
   if (!is.null(reg)) {
-    snapshot_register_values(impl, reg, snapshot_source_label(call_srcref, explicit = .label, site = site),
+    call <- sys.call()
+    frame <- sys.parent()
+    snapshot_register_values(impl, reg, snapshot_source_label(call_srcref, explicit = .label,
+      site = snapshot_call_site(call, frame)),
       getDefaultReactiveDomain(), initial = args)
   }
 
@@ -1440,9 +1451,6 @@ Observer <- R6Class(
     .isRecordingOtel = FALSE, # Needs to be set by Shiny
     .otelLabel = NULL, # Needs to be set by Shiny
     .otelAttrs = NULL, # Needs to be set by Shiny
-    # Set by disableResume(): bindEvent.Observer does not hold back its first run.
-    .resumeSkip = FALSE,
-
     initialize = function(observerFunc, label, suspended = FALSE, priority = 0,
                           domain = getDefaultReactiveDomain(),
                           autoDestroy = TRUE, ..stacktraceon = TRUE) {

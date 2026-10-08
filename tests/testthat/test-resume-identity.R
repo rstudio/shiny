@@ -41,14 +41,14 @@ test_that("a source with neither label nor assignment is not saved and does not 
 
 test_that("a marked source without identity does not block; a marked one with identity is not saved", {
   s <- snapshot_session(function(input, output, session) {
-    anon <- lapply(1, function(i) disableResume(reactiveVal(i)))
-    secret <- reactiveVal("s"); disableResume(secret)
+    anon <- lapply(1, function(i) excludeFromResume(reactiveVal(i)))
+    secret <- reactiveVal("s"); excludeFromResume(secret)
     keep <- reactiveVal(1)
   })
   rec <- s$.snapshotRegistry$snapshot()
   expect_true(rec$complete)
   expect_identical(names(rec$sources), "|reactiveVal|keep")
-  expect_identical(rec$report$reason[rec$report$label %in% "secret"], "disableResume()")
+  expect_identical(rec$report$reason[rec$report$label %in% "secret"], "excludeFromResume()")
 })
 
 test_that("two sources with one label both lose their identity", {
@@ -99,7 +99,7 @@ test_that("without srcrefs a labelled source has an identity and an unlabelled o
 test_that("a reactiveValues record restores saved keys and keeps new initial keys", {
   s1 <- snapshot_session(function(input, output, session) { rv <- reactiveValues(a = 1, b = 2) })
   isolate(s1$env$rv$a <- 10)
-  rec <- s1$.snapshotRegistry$snapshot()
+  rec <- snapshot_decode_sources(s1$.snapshotRegistry$snapshot())
   s2 <- MockShinySession$new()
   reg <- s2$.snapshotRegistry
   reg$resume(rec, live = list(inputs = list(), clientData = list(), fileInputs = character(0)),
@@ -124,7 +124,7 @@ test_that("devmode names unlabelled sources once, by their calls, only if still 
   seen <- character(0)
   local_mocked_bindings(devmode_inform = function(message, ...) seen <<- c(seen, message))
   s <- snapshot_session(function(input, output, session) {
-    marked <- lapply(1, function(i) disableResume(reactiveVal(i)))
+    marked <- lapply(1, function(i) excludeFromResume(reactiveVal(i)))
     output$p <- renderPlot(plot(1)) |> bindCache(1)
   })
   s$.snapshotRegistry$snapshot()
@@ -197,4 +197,91 @@ test_that("reactiveValues() is labelled from the caller's body too", {
     server <- function(input, output, session) { state <- reactiveValues(n = 0) }
   ', new.env())
   expect_identical(short_ids(snapshot_session(env$server)), "reactiveValues|state")
+})
+
+test_that("excludeFromResume() marks each kind of source and returns it invisibly", {
+  s <- snapshot_session(function(input, output, session) {
+    v <- excludeFromResume(reactiveVal(1, label = "v"))
+    rv <- excludeFromResume(reactiveValues(a = 1, .label = "rv"))
+    keep <- reactiveVal(2)
+  })
+  expect_identical(withVisible(excludeFromResume(s$env$v))$visible, FALSE)
+  expect_identical(excludeFromResume(s$env$v), s$env$v)
+  expect_identical(withVisible(excludeFromResume(s$env$rv))$visible, FALSE)
+  rec <- s$.snapshotRegistry$snapshot()
+  expect_identical(names(rec$sources), "|reactiveVal|keep")
+  expect_identical(rec$report$reason[rec$report$label %in% c("v", "rv")], rep("excludeFromResume()", 2))
+})
+
+test_that("excludeFromResume() rejects observers and anything else it has no method for", {
+  expect_error(excludeFromResume(42),
+    "excludeFromResume() expects a reactiveVal, reactiveValues object or ExtendedTask, not an object of class numeric.", fixed = TRUE)
+  o <- observe(NULL)
+  withr::defer(o$destroy())
+  expect_error(excludeFromResume(o), "not an object of class Observer/R6.", fixed = TRUE)
+})
+
+test_that("with resume off excludeFromResume() returns the source unchanged", {
+  withr::local_envvar(SHINY_RESUME = "FALSE")
+  s <- snapshot_session(function(input, output, session) v <- excludeFromResume(reactiveVal(1)))
+  expect_null(s$.snapshotRegistry)
+  expect_equal(isolate(s$env$v()), 1)
+})
+
+test_that("resume-off constructors do not inspect call sites", {
+  withr::local_envvar(SHINY_RESUME = "FALSE")
+  local_mocked_bindings(
+    snapshot_call_site = function(...) stop("call site inspected"),
+    snapshot_source_label = function(...) stop("identity inspected")
+  )
+  s <- snapshot_session(function(input, output, session) {
+    v <- reactiveVal(1)
+    rv <- reactiveValues(a = 2)
+  })
+  expect_identical(isolate(s$env$v()), 1)
+  expect_identical(isolate(s$env$rv$a), 2)
+})
+
+test_that("explicit source labels do not inspect call sites", {
+  local_mocked_bindings(snapshot_call_site = function(...) stop("call site inspected"))
+  s <- snapshot_session(function(input, output, session) {
+    v <- reactiveVal(1, label = "v")
+    rv <- reactiveValues(a = 2, .label = "rv")
+  })
+  expect_setequal(short_ids(s), c("reactiveVal|v", "reactiveValues|rv"))
+})
+
+test_that("tracking a source does not retain its caller's frame", {
+  s <- MockShinySession$new()
+  make <- function() {
+    payload <- new.env(parent = emptyenv())
+    ref <- rlang::new_weakref(payload)
+    source <- reactiveVal(0, label = "small")
+    list(source = source, ref = ref)
+  }
+  held <- withMockContext(s, make())
+  invisible(gc())
+  expect_null(rlang::wref_key(held$ref))
+  expect_identical(isolate(held$source()), 0)
+})
+
+test_that("restore callbacks do not retain replaced constructor values", {
+  s <- MockShinySession$new()
+  make <- function(kind) {
+    payload <- new.env(parent = emptyenv())
+    ref <- rlang::new_weakref(payload)
+    if (kind == "reactiveVal") {
+      source <- attr(reactiveVal(payload, label = "v"), ".impl", exact = TRUE)
+      source$set(NULL)
+    } else {
+      source <- reactiveValues(payload = payload, .label = "rv")
+      source$payload <- NULL
+    }
+    list(source = source, ref = ref)
+  }
+  for (kind in c("reactiveVal", "reactiveValues")) {
+    held <- withMockContext(s, make(kind))
+    invisible(gc())
+    expect_null(rlang::wref_key(held$ref))
+  }
 })

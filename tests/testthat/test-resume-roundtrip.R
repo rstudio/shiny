@@ -55,69 +55,230 @@ test_that("an input that changed while disconnected fires its handler after the 
   expect_equal(isolate(rt$second$env$count()), 4)
 })
 
-test_that("a hazard handler and a marked handler run; ignoreInit = TRUE handles the next event; once = TRUE may fire again", {
+test_that("a closure-assigning handler is held back; ignoreInit = TRUE handles the next event; once = TRUE may fire again", {
   make <- function(spy) { force(spy); function(input, output, session) {
     conn <- NULL
-    observeEvent(input$login, { conn <<- "open"; spy$hazard <- spy$hazard + 1 })
-    marked <- observeEvent(input$x, spy$marked <- spy$marked + 1)
-    disableResume(marked)
+    observeEvent(input$login, { conn <<- "open"; spy$closure <- spy$closure + 1 })
     observeEvent(input$y, spy$ignore <- spy$ignore + 1, ignoreInit = TRUE)
     observeEvent(input$z, spy$once <- spy$once + 1, once = TRUE)
   }}
-  spy <- new_spy("hazard", "marked", "ignore", "once")
-  rt <- snapshot_roundtrip(make(spy), function(s) { s$setInputs(login = 1, x = 1, y = 1, z = 1) })
-  expect_equal(spy$hazard, 1)
-  expect_equal(spy$marked, 1)
+  spy <- new_spy("closure", "ignore", "once")
+  rt <- snapshot_roundtrip(make(spy), function(s) { s$setInputs(login = 1, y = 1, z = 1) })
+  expect_equal(spy$closure, 0)
+  expect_null(rt$second$env$conn)                      # closure state is never saved
   expect_equal(spy$ignore, 0)
   expect_equal(spy$once, 0)
   rt$second$setInputs(y = 2, z = 2)
   expect_equal(spy$ignore, 1)
   expect_equal(spy$once, 1)
-  whys <- vapply(rt$outcome$reran, `[[`, "", "why")
-  expect_setequal(whys, c("assigns closure variables", "disableResume()"))
+  expect_length(rt$outcome$skipped, 2)                 # login and z; ignoreInit skips y before the hold-back
+  expect_null(rt$outcome$reran)
 })
 
-test_that("a source without a saved value trips the gate: sources revert, inputs stay seeded, handlers are still held back", {
-  v1 <- function(spy) { force(spy); function(input, output, session) {
+test_that("a source without a saved value ends the resume: no rollback, an error naming it", {
+  v1 <- function(input, output, session) {
     count <- reactiveVal(0)
-    observeEvent(input$plus, { spy$obs <- spy$obs + 1; count(count() + 1) })
-  }}
-  v2 <- function(spy) { force(spy); function(input, output, session) {
+    observeEvent(input$plus, count(count() + 1))
+    session$userData$kept <- "from record"
+  }
+  v2 <- function(input, output, session) {
     count <- reactiveVal(0)
     added <- reactiveVal("new in v2")
-    observeEvent(input$plus, { spy$obs <- spy$obs + 1; count(count() + 1) })
-  }}
-  spy <- new_spy("obs")
-  first <- snapshot_session(v1(spy))
+    observeEvent(input$plus, count(count() + 1))
+  }
+  first <- snapshot_session(v1)
   for (i in 1:3) first$setInputs(plus = i)
-  rec <- first$.snapshotRegistry$snapshot(); rec$identity <- snapshot_identity(first)
-  reset_spies()
+  rec <- snapshot_decode_sources(first$.snapshotRegistry$snapshot()); rec$identity <- snapshot_identity(first)
+  rec$omitted <- "|reactiveVal|other"                # only the ids it lists are spared
   s2 <- MockShinySession$new()
-  srv <- capture_env(v2(spy))
-  out <- s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
-    function() withMockContext(s2, srv(s2$input, s2$output, s2)))
-  expect_identical(out$resumed, "inputs")
-  expect_match(out$cause, "\\|reactiveVal\\|added \\(no saved value\\)")
-  expect_equal(isolate(s2$env$count()), 0)
-  s2$flushReact()
-  expect_equal(spy$obs, 0)                             # the replayed click is a past event
-  expect_equal(isolate(s2$env$count()), 0)
-  expect_equal(as.numeric(isolate(s2$input$plus)), 3)  # inputs stay seeded
-  s2$setInputs(plus = 4)
-  expect_equal(spy$obs, 1)
+  srv <- capture_env(v2)
+  expect_message(
+    expect_error(
+      s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+        function() withMockContext(s2, srv(s2$input, s2$output, s2))),
+      "Saved state does not fit the app: \\|reactiveVal\\|added \\(no saved value\\)",
+      class = "shiny_resume_failed"
+    ),
+    "^Resume failed after the server function ran: \\|reactiveVal\\|added \\(no saved value\\)\\. The session ended"
+  )
+  expect_equal(isolate(s2$env$count()), 3)              # no rollback
+  expect_identical(s2$userData$kept, "from record")    # no userData rollback either
+  expect_false(s2$.snapshotRegistry$restoring())
 })
 
-test_that("a record that fails to apply trips the gate", {
-  spy <- new_spy("obs")
-  first <- snapshot_session(counter_server(spy))
-  rec <- first$.snapshotRegistry$snapshot(); rec$identity <- snapshot_identity(first)
-  rec$sources[["|reactiveVal|count"]]$bytes <- as.raw(c(1, 2, 3))
+test_that("two sources sharing a label during the server function end the resume", {
+  server <- function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    observeEvent(input$plus, count(count() + 1))
+  }
+  twins <- function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    other <- reactiveVal(0, label = "count")
+  }
+  first <- snapshot_session(server)
+  first$setInputs(plus = 1)
+  rec <- snapshot_decode_sources(first$.snapshotRegistry$snapshot()); rec$identity <- snapshot_identity(first)
   s2 <- MockShinySession$new()
-  srv <- capture_env(counter_server(spy))
-  out <- s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list(), fileInputs = character(0)),
+  srv <- capture_env(twins)
+  expect_message(
+    expect_error(
+      s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+        function() withMockContext(s2, srv(s2$input, s2$output, s2))),
+      "duplicate label", class = "shiny_resume_failed"
+    ),
+    "Resume failed after the server function ran"
+  )
+  expect_equal(isolate(s2$env$count()), 1)              # the first keeps its restored value
+})
+
+# Resumes `v2` from a record `v1` wrote after `drive`, returning the second session.
+resume_from <- function(v1, v2, drive = function(s) NULL) {
+  first <- snapshot_session(v1)
+  drive(first)
+  rec <- snapshot_decode_sources(first$.snapshotRegistry$snapshot()); rec$identity <- snapshot_identity(first)
+  s2 <- MockShinySession$new()
+  srv <- capture_env(v2)
+  s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
     function() withMockContext(s2, srv(s2$input, s2$output, s2)))
-  expect_identical(out$resumed, "inputs")
-  expect_match(out$cause, "saved value could not be applied")
+  s2
+}
+
+saved_ten <- function(input, output, session) { count <- reactiveVal(10, label = "count") }
+
+test_that("excludeFromResume() around the constructor shows the constructor value during a resume", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- excludeFromResume(reactiveVal(0, label = "count"))
+    seen <- isolate(count())
+  })
+  expect_equal(s2$env$seen, 0)
+  expect_equal(isolate(s2$env$count()), 0)
+  s2$flushReact()
+  expect_false("|reactiveVal|count" %in% names(s2$.snapshotRegistry$snapshot()$sources))
+})
+
+test_that("marking an existing source before its first use reverts it to the constructor value", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    excludeFromResume(count)
+    seen <- isolate(count())
+  })
+  expect_equal(s2$env$seen, 0)
+  expect_equal(isolate(s2$env$count()), 0)
+})
+
+test_that("marking a source after the app read its restored value ends the resume", {
+  expect_error(
+    resume_from(saved_ten, function(input, output, session) {
+      count <- reactiveVal(0, label = "count")
+      seen <- isolate(count())
+      excludeFromResume(count)
+    }),
+    "excludeFromResume() was called on `count` after the app used its restored value",
+    fixed = TRUE, class = "shiny_resume_exclude_late"
+  )
+})
+
+test_that("marking a source after the app wrote its restored value back ends the resume", {
+  expect_error(
+    resume_from(saved_ten, function(input, output, session) {
+      count <- reactiveVal(0, label = "count")
+      count(10)
+      excludeFromResume(count)
+    }),
+    class = "shiny_resume_exclude_late"
+  )
+  v1 <- function(input, output, session) { rv <- reactiveValues(a = 10, .label = "rv") }
+  expect_error(
+    resume_from(v1, function(input, output, session) {
+      rv <- reactiveValues(a = 0, .label = "rv")
+      rv$a <- 10
+      excludeFromResume(rv)
+    }),
+    class = "shiny_resume_exclude_late"
+  )
+})
+
+test_that("marking a reactiveValues after reading its names ends the resume", {
+  v1 <- function(input, output, session) { rv <- reactiveValues(a = 10, .label = "rv") }
+  expect_error(
+    resume_from(v1, function(input, output, session) {
+      rv <- reactiveValues(a = 0, .label = "rv")
+      isolate(names(rv))
+      excludeFromResume(rv)
+    }),
+    class = "shiny_resume_exclude_late"
+  )
+  s2 <- resume_from(v1, function(input, output, session) {
+    rv <- reactiveValues(a = 0, .label = "rv")
+    excludeFromResume(rv)
+  })
+  expect_equal(isolate(s2$env$rv$a), 0)
+})
+
+test_that("a source read by one first-flush observer and excluded by another ends the session", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    observe(count(), priority = 10)
+    observe(excludeFromResume(count), priority = 0)
+  })
+  # A mock session does not re-raise observer errors: it closes the session
+  # and calls onUnhandledError(), as a real session ends for good.
+  seen <- NULL
+  s2$onUnhandledError(function(e) seen <<- e)
+  suppressWarnings(suppressMessages(s2$flushReact()))  # printError()'s report
+  expect_s3_class(seen, "shiny_resume_exclude_late")
+  expect_true(s2$isClosed())
+})
+
+test_that("after the resume finished, marking keeps the current value and omits it from later records", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    observe(count())
+  })
+  s2$flushReact()
+  expect_false(s2$.snapshotRegistry$restoring())
+  excludeFromResume(s2$env$count)
+  expect_equal(isolate(s2$env$count()), 10)
+  expect_false("|reactiveVal|count" %in% names(s2$.snapshotRegistry$snapshot()$sources))
+})
+
+test_that("a source an observer excluded is listed as omitted and keeps its initial value on resume", {
+  server <- function(input, output, session) {
+    big <- reactiveVal(0, label = "big")
+    count <- reactiveVal(0, label = "count")
+    observeEvent(input$plus, count(count() + 1))
+    observeEvent(input$drop, excludeFromResume(big))
+  }
+  rt <- snapshot_roundtrip(server, function(s) {
+    s$setInputs(plus = 1)
+    isolate(s$env$big(99))
+    s$setInputs(drop = 1)
+  })
+  expect_identical(rt$record$omitted, "|reactiveVal|big")
+  expect_identical(rt$outcome$resumed, "snapshot")
+  expect_equal(isolate(rt$second$env$big()), 0)
+  expect_equal(isolate(rt$second$env$count()), 1)
+})
+
+test_that("a source excluded in session$onResume() does not end the next resume", {
+  server <- function(input, output, session) {
+    x <- reactiveVal(0, label = "x")
+    count <- reactiveVal(0, label = "count")
+    observeEvent(input$plus, count(count() + 1))
+    session$onResume(function(info) excludeFromResume(x))
+  }
+  rt <- snapshot_roundtrip(server, function(s) { s$setInputs(plus = 1); isolate(s$env$x(5)) })
+  expect_identical(rt$outcome$resumed, "snapshot")
+  expect_equal(isolate(rt$second$env$x()), 0)
+  rec <- snapshot_decode_sources(rt$second$.snapshotRegistry$snapshot())
+  expect_identical(rec$omitted, "|reactiveVal|x")
+  s3 <- MockShinySession$new()
+  srv <- capture_env(server)
+  outcome <- s3$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+    function() withMockContext(s3, srv(s3$input, s3$output, s3)))
+  expect_identical(outcome$resumed, "snapshot")
+  expect_equal(isolate(s3$env$x()), 0)
+  expect_equal(isolate(s3$env$count()), 1)
 })
 
 test_that("userData and module state under two namespaces come back", {
@@ -144,6 +305,7 @@ test_that("a source created by an observer at the first flush applies its record
   rt <- snapshot_roundtrip(server, function(s) { s$flushReact(); isolate(s$env$late(7)) })
   expect_identical(rt$outcome$resumed, "snapshot")
   expect_equal(isolate(rt$second$env$late()), 7)
+  expect_identical(rt$outcome$values, 1L)              # counted after the first flush, not at verify
 })
 
 test_that("Shiny's own internal sources do not trip the gate on resume", {
@@ -181,7 +343,7 @@ test_that("internal sources that share a label do not trip the gate or block the
 
 test_that("rule 4 is not raised for writes to sources that were not restored", {
   server <- function(input, output, session) {
-    secret <- reactiveVal(0); disableResume(secret)
+    secret <- reactiveVal(0); excludeFromResume(secret)
     count <- reactiveVal(0)
     observeEvent(input$plus, count(count() + 1))
     slow <- debounce(reactive(input$plus), 50)
@@ -193,33 +355,6 @@ test_that("rule 4 is not raised for writes to sources that were not restored", {
   rt <- snapshot_roundtrip(server, function(s) for (i in 1:2) s$setInputs(plus = i))
   expect_identical(rt$outcome$resumed, "snapshot")
   expect_false(any(grepl("first flush", seen)))
-})
-
-test_that("an error while committing the saved state falls back to inputs only", {
-  server <- function(input, output, session) {
-    rv <- reactiveValues(a = 0)
-    observeEvent(input$plus, rv$a <- rv$a + 1)
-    disableResume(rv)                                  # marked after its record applied: commit reverts it
-  }
-  first <- snapshot_session(function(input, output, session) {
-    rv <- reactiveValues(a = 0)
-    observeEvent(input$plus, rv$a <- rv$a + 1)
-  })
-  first$setInputs(plus = 1)
-  rec <- first$.snapshotRegistry$snapshot(); rec$identity <- snapshot_identity(first)
-  calls <- 0
-  revert <- snapshot_values_revert
-  local_mocked_bindings(snapshot_values_revert = function(impl, initial) {
-    calls <<- calls + 1
-    if (calls == 1) stop("boom") else revert(impl, initial)
-  })
-  s2 <- MockShinySession$new()
-  srv <- capture_env(server)
-  out <- s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
-    function() withMockContext(s2, srv(s2$input, s2$output, s2)))
-  expect_identical(out$resumed, "inputs")
-  expect_match(out$cause, "saved state could not be applied: boom")
-  expect_equal(isolate(s2$env$rv$a), 0)
 })
 
 test_that("userData is restored before the server function runs, so a top-level guard sees it", {
@@ -235,24 +370,41 @@ test_that("userData is restored before the server function runs, so a top-level 
   expect_identical(rt$second$userData$visits, 2)
 })
 
-test_that("a gate trip removes restored userData still holding the restored object, and keeps the server function's writes", {
-  v1 <- function(input, output, session) {
-    count <- reactiveVal(0)
-    session$userData$kept <- "from record"
-    session$userData$overwritten <- "from record"
-  }
-  v2 <- function(input, output, session) {
-    count <- reactiveVal(0)
-    added <- reactiveVal(1)                            # no record: the gate trips
-    session$userData$overwritten <- "from v2"
-  }
-  first <- snapshot_session(v1)
-  rec <- first$.snapshotRegistry$snapshot(); rec$identity <- snapshot_identity(first)
+test_that("saved values nothing recreates are listed and logged, and the resume still succeeds", {
+  seen <- character(0)
+  local_mocked_bindings(devmode_inform = function(message, ...) seen <<- c(seen, message))
+  panel <- function(id) moduleServer(id, function(input, output, session) {
+    n <- reactiveVal(0)
+    observeEvent(input$plus, n(n() + 1))
+  })
+  server <- function(input, output, session) observeEvent(input$add, panel("p1"))
+  rt <- snapshot_roundtrip(server, function(s) { s$setInputs(add = 1); s$setInputs(`p1-plus` = 1) })
+  expect_identical(rt$outcome$resumed, "snapshot")
+  expect_identical(rt$outcome$unclaimed, "p1-|reactiveVal|n")
+  expect_match(snapshot_resume_log(rt$outcome),
+               "^Saved values not restored because nothing recreated them: p1-\\|reactiveVal\\|n$", all = FALSE)
+  expect_match(seen, "rule 3", all = FALSE)
+})
+
+test_that("a source excluded after claiming its record is not listed as unclaimed", {
+  rt <- snapshot_roundtrip(
+    function(input, output, session) { count <- reactiveVal(10, label = "count") },
+    resume_server = function(input, output, session) { count <- excludeFromResume(reactiveVal(0, label = "count")) }
+  )
+  expect_identical(rt$outcome$unclaimed, character(0))
+})
+
+test_that("an excluded userData name in an older record is not restored; others are", {
+  first <- snapshot_session(function(input, output, session) {
+    session$userData$token <- "secret"
+    session$userData$note <- "draft"
+  })
+  rec <- snapshot_decode_sources(first$.snapshotRegistry$snapshot())
+  local_enable_resume(userDataExclude = "token")
   s2 <- MockShinySession$new()
-  srv <- capture_env(v2)
-  out <- s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list(), fileInputs = character(0)),
-    function() withMockContext(s2, srv(s2$input, s2$output, s2)))
-  expect_identical(out$resumed, "inputs")
-  expect_false(exists("kept", envir = s2$userData, inherits = FALSE))
-  expect_identical(s2$userData$overwritten, "from v2")
+  seen <- NULL
+  s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list(), fileInputs = character(0)),
+    function() seen <<- exists("token", envir = s2$userData, inherits = FALSE))
+  expect_false(seen)                                    # absent while the server function runs
+  expect_identical(s2$userData$note, "draft")
 })

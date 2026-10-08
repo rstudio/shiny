@@ -9,7 +9,7 @@ test_that("the record carries sources, key order, inputs, userData and completen
   })
   s$setInputs(n = 5)
   rec <- s$.snapshotRegistry$snapshot()
-  expect_identical(rec$format, 2L)
+  expect_identical(rec$format, 3L)
   expect_true(rec$complete)
   expect_identical(node_value(rec$sources[["|reactiveVal|count"]]), 3)
   expect_identical(rec$sources[["|reactiveValues|rv"]]$order, c("z", "a"))
@@ -72,13 +72,13 @@ test_that("a destroyed source is not recorded", {
 
 test_that("resumeReport() groups by reason when printed and is empty with resume off", {
   s <- snapshot_session(function(input, output, session) {
-    secret <- reactiveVal(1); disableResume(secret)
+    secret <- reactiveVal(1); excludeFromResume(secret)
     ok <- reactiveVal(2)
   })
   rep <- s$resumeReport()
   expect_s3_class(rep, "shiny_resume_report")
   expect_identical(names(rep), c("kind", "label", "namespace", "adoptable", "reason"))
-  expect_output(print(rep), "disableResume\\(\\):\\n  reactiveVal secret")
+  expect_output(print(rep), "excludeFromResume\\(\\):\\n  reactiveVal secret")
   withr::with_envvar(c(SHINY_RESUME = "FALSE"), {
     off <- snapshot_session(function(input, output, session) { v <- reactiveVal(1) })
     expect_null(off$.snapshotRegistry)
@@ -115,4 +115,17 @@ test_that("an error while recording one value blocks that value, not the record"
   expect_identical(names(rec$sources), "|reactiveVal|good")
   expect_identical(rec$userData, list(good = 2))
   expect_identical(rec$report$reason[rec$report$kind == "userData" & rec$report$label == "bad"], "could not be checked: boom")
+})
+
+test_that("userDataExclude names are not saved, are reported, and stay out when recreated", {
+  local_enable_resume(userDataExclude = "token")
+  s <- snapshot_session(function(input, output, session) {
+    session$userData$token <- "secret"
+    session$userData$note <- "draft"
+  })
+  rec <- s$.snapshotRegistry$snapshot()
+  expect_identical(names(rec$userData), "note")
+  expect_identical(rec$report$reason[rec$report$label %in% "token"], "userDataExclude")
+  s$userData$token <- "new secret"                      # recreated later in the session
+  expect_identical(names(s$.snapshotRegistry$snapshot()$userData), "note")
 })

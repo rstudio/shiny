@@ -20,7 +20,6 @@ snapshot_assigned_label <- function(call_srcref) {
 # resolves `source = "body"` from the call site (snapshot_body_label()).
 snapshot_source_label <- function(call_srcref, explicit = NULL, site = NULL) {
   if (isTRUE(.globals$snapshotInternal)) return(list(label = NULL, source = "internal"))
-  call <- if (!is.null(site)) snapshot_deparse(site$call)
   if (!is.null(explicit)) {
     return(list(label = paste(as.character(explicit), collapse = ", "), source = "explicit"))
   }
@@ -29,9 +28,9 @@ snapshot_source_label <- function(call_srcref, explicit = NULL, site = NULL) {
   # A srcref that yields no assignment (an inline `if (x) a <- ...`) falls
   # through to the body walk, exactly like code without srcrefs.
   if (!is.null(site)) {
-    return(list(label = NULL, source = "body", site = site, call = call))
+    return(list(label = NULL, source = "body", site = site, call = snapshot_deparse(site$call)))
   }
-  c(list(label = NULL, source = "none"), if (!is.null(call)) list(call = call))
+  list(label = NULL, source = "none")
 }
 
 # Where a constructor was called: its own call, and the function and frame
@@ -123,10 +122,6 @@ snapshot_hazards <- function(expr) {
   unique(out)
 }
 
-# Classes known to round-trip through serialize() despite tripping the walk
-# (data.table carries an externalptr in its .internal.selfref attribute).
-snapshot_serializable_classes <- c("data.table")
-
 snapshot_special_env <- function(e) {
   identical(e, globalenv()) || identical(e, baseenv()) || identical(e, emptyenv()) ||
     isNamespace(e) || startsWith(environmentName(e), "package:")
@@ -152,7 +147,6 @@ snapshot_walk <- function(x, path, depth, budget) {
   budget$left <- budget$left - 1L
   if (budget$left < 0L) return(snapshot_too_large)
   if (is.null(x)) return(NULL)
-  if (inherits(x, snapshot_serializable_classes)) return(NULL)
   if (is.function(x) || typeof(x) %in% c("externalptr", "weakref", "bytecode")) return(path)
   if (inherits(x, "connection")) return(path)
   if (inherits(x, c("promise", "reactivevalues"))) return(path)
@@ -162,6 +156,8 @@ snapshot_walk <- function(x, path, depth, budget) {
   attrs$names <- NULL
   attrs$class <- NULL
   attrs$row.names <- NULL
+  # data.table rebuilds this external pointer when the table is read back.
+  if (inherits(x, "data.table")) attrs$.internal.selfref <- NULL
   for (nm in names(attrs)) {
     hit <- snapshot_walk(attrs[[nm]], paste0(path, "@", nm), depth + 1L, budget)
     if (!is.null(hit)) return(hit)

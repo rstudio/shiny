@@ -6,8 +6,9 @@ NULL
 
 # Per-session registry behind resume. Gives reactiveVal() / reactiveValues()
 # sources an identity, tracks what changed, writes the record, and on resume
-# applies a record under the all-or-nothing gate. It knows nothing
-# about observers, outputs or conductors: those always run again.
+# applies a record; saved state that does not fit, found at verify, ends
+# the session. It knows nothing about observers, outputs or conductors:
+# those always run again.
 SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
   public = list(
     initialize = function(session) {
@@ -42,7 +43,8 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
         return(private$orphan(entry, "created inside a reactive()", counted = FALSE))
       }
       if (is.null(identity$label)) {
-        # Not saved and not counted: the gate trips only on what the app author can fix.
+        # Not saved and not counted: only what the app author can fix blocks
+        # saved state or ends a resume.
         return(private$orphan(entry, "no label", counted = FALSE))
       }
       id <- paste(entry$ns, kind, identity$label, sep = "|")
@@ -53,7 +55,6 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
         private$entries[[id]] <- NULL
         private$retired <- c(private$retired, id)
         first$node$.snapshot$id <- NULL
-        if (id %in% private$applied) private$revertOne(first, id)
         private$orphan(first, "duplicate label", counted = TRUE)
         return(private$orphan(entry, "duplicate label", counted = TRUE))
       }
@@ -64,9 +65,10 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
         record <- private$records[[id]]
         if (!is.null(record)) {
           private$applyRecord(id, entry, record)
-        } else if (identical(private$phase, "constructing")) {
-          # Before verify, a source the record lacks trips the gate; one
-          # created at the first flush keeps its initial value.
+        } else if (identical(private$phase, "constructing") && !id %in% private$omitted) {
+          # Before verify, a source the record lacks is a trip, unless the
+          # record says it left the source out on purpose. One created at
+          # the first flush keeps its initial value.
           private$trip(id, node, "no saved value")
         }
       }
@@ -87,6 +89,9 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
     # accumulated into twice. `state` is the source's `.snapshot`.
     noteWrite = function(state, label) {
       if (!identical(private$phase, "restoring") || !hasCurrentContext()) return(invisible())
+      # session$onResume() callbacks run in isolate() while restoring; their
+      # writes rebuild state rather than accumulate into it.
+      if (private$session$.resumeCallbacks$running()) return(invisible())
       if (isTRUE(state$skip) || !isTRUE(state$id %in% private$applied)) return(invisible())
       # isolate() opens its own context (type "isolate"), and that is how an
       # observer usually writes: observe({ input$x; isolate(count(count() + 1)) }).
@@ -139,13 +144,19 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       private$cancelPendingWrite()
       ok <- tryCatch({
         if (!self$writerEnabled()) return(invisible(FALSE))
-        rec <- self$snapshot()
+        # write() would refuse it too, but only after the uploads were
+        # copied back into the files directory claim() deleted.
+        if (private$store$claimed(private$key)) return(invisible(FALSE))
+        rec <- self$snapshot(report = FALSE)
         rec$identity <- snapshot_identity(private$session)
-        if (length(rec$uploads)) rec <- snapshot_write_uploads(rec, private$store$filesDir(private$key))
+        uploads <- rec$uploads
+        if (length(uploads)) rec <- snapshot_write_uploads(rec, private$store$filesDir(private$key))
         rec$uploads <- NULL
-        rec$report <- NULL
-        private$store$write(private$key, rec)
-        TRUE
+        written <- !identical(private$store$write(private$key, rec), FALSE)
+        if (written) {
+          snapshot_prune_uploads(private$store$filesDir(private$key), as.character(unlist(uploads, use.names = FALSE)))
+        }
+        written
       }, error = function(e) {
         if (!private$writeFailureLogged) {
           private$writeFailureLogged <- TRUE
@@ -155,6 +166,7 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       })
       private$dirty <- FALSE
       private$firstDirtyAt <- NULL
+      private$changedSinceSchedule <- FALSE
       if (ok) private$wrote <- TRUE
       invisible(ok)
     },
@@ -171,9 +183,15 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
 
     wroteSnapshot = function() private$wrote,
 
+    # snapshot_code_hash(), once per session: the files may change while it runs.
+    codeHash = function() {
+      if (is.null(private$codeHashValue)) private$codeHashValue <- list(snapshot_code_hash())
+      private$codeHashValue[[1]]
+    },
+
     # ---- the record ----------------------------------------------------
 
-    snapshot = function() {
+    snapshot = function(report = TRUE) {
       settings <- private$session$.resumeSettings
       maxNode <- settings$maxNodeSize
       maxTotal <- settings$maxSize
@@ -182,18 +200,28 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       rows <- list()
       blocked <- list()
       addRow <- function(kind, label, ns, adoptable, reason = NA_character_) {
+        if (!report) return(invisible())
         rows[[length(rows) + 1L]] <<- list(kind = kind, label = label %||% NA_character_, namespace = ns,
           adoptable = adoptable, reason = if (adoptable) NA_character_ else reason)
       }
       block <- function(id, reason) blocked[[length(blocked) + 1L]] <<- list(id = id, reason = reason)
       unlabelled <- character(0)
+      # Left out on purpose, so the next resume does not take their missing
+      # saved values for sources the record never knew.
+      omitted <- character(0)
 
       for (id in names(private$entries)) {
         entry <- private$entries[[id]]
-        if (private$sourceDestroyed(entry)) next
+        if (private$sourceDestroyed(entry)) {
+          omitted <- c(omitted, id)
+          next
+        }
         st <- entry$node$.snapshot
         if (isTRUE(st$skip)) {
-          if (!identical(st$skipReason, "internal")) addRow(entry$kind, entry$label, entry$ns, FALSE, st$skipReason)
+          if (!identical(st$skipReason, "internal")) {
+            omitted <- c(omitted, id)
+            addRow(entry$kind, entry$label, entry$ns, FALSE, st$skipReason)
+          }
           next
         }
         res <- tryCatch(private$sourceRecord(entry, maxNode),
@@ -206,7 +234,7 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
           block(id, res$reason)
           addRow(entry$kind, entry$label, entry$ns, FALSE, res$reason)
           self$devmodeInform(paste0("blocked:", id), sprintf(
-            "`%s` cannot be saved (%s), so the session resumes from inputs only until it is fixed or marked with disableResume().",
+            "`%s` cannot be saved (%s), so the session resumes from inputs only until it is fixed or left out with excludeFromResume().",
             entry$label, res$reason))
         }
       }
@@ -252,18 +280,20 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       }
       userData <- private$userDataValues(maxNode, addRow)
 
-      list(
+      record <- list(
         format = snapshot_format_version,
         complete = length(blocked) == 0L,
         blocked = blocked,
         sources = sources,
+        omitted = omitted,
         userData = userData,
         inputs = inputs$inputs,
         clientData = inputs$clientData,
         fileInputs = inputs$fileInputs,
-        uploads = plan$keep,
-        report = snapshot_report_frame(rows)
+        uploads = plan$keep
       )
+      if (report) record$report <- snapshot_report_frame(rows)
+      record
     },
 
     report = function() self$snapshot()$report,
@@ -279,31 +309,33 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
 
     # ---- resuming ------------------------------------------------------
     #
-    # A resume runs in six steps: (1) the session reads and checks the
-    # record (ShinySession$.resumeSession()); (2) the record's inputs and
-    # userData are restored; (3) the server function runs, and constructors
-    # apply their records; (4) the gate verifies and commits, or reverts
-    # everything; (5) the first flush, with observeEvent() first runs held
-    # back; (6) the client's live inputs are applied (finishResume()).
+    # A resume runs in six steps: (1) the session reads, checks and decodes
+    # the record and claims it (ShinySession$.resumeSession()); a problem
+    # there falls back to inputs only; (2) the record's inputs and userData
+    # are restored; (3) the server function runs, and constructors apply
+    # their records; (4) verify: saved state that does not fit ends the
+    # session; (4a) the session runs session$onResume() callbacks and (4b)
+    # sends `resumed`; (5) the first flush, with observeEvent() first runs
+    # held back; (6) the replacement record is written, then the client's live
+    # inputs are applied (finishResume()).
 
-    # Steps 2-4. `record` is a complete record whose identity
-    # checks passed; `live` the client's handler-applied inputs; `run` runs
-    # the server function once. The caller seeds the RestoreContext before
-    # and sends `resumed` after. Returns the outcome; step 6 runs after the
-    # first flush.
+    # Steps 2-4. `record` is a decoded record whose identity checks passed;
+    # `live` the client's handler-applied inputs; `run` runs the server
+    # function once. Returns the outcome, or raises `shiny_resume_failed`.
+    # Step 6 runs after the first flush.
     resume = function(record, live, run) {
       private$records <- record$sources
+      private$omitted <- record$omitted %||% character(0)
       private$initials <- list()
       private$applied <- character(0)
+      private$claimed <- character(0)
       private$trips <- list()
       private$liveSet <- live
       private$recordInputs <- record$inputs
       private$recordClientData <- record$clientData
       private$updated <- character(0)
       private$skipped <- character(0)
-      private$reran <- list()
       private$outcomeValue <- NULL
-      private$restoredUserData <- list()
       private$phase <- "constructing"
       snapshot_begin_hold_back(private$session)
       completed <- FALSE
@@ -318,34 +350,43 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       # Step 3: constructors apply their records as the server function runs.
       run()
 
-      # Step 4. An error here is the registry's, not the app's: it trips the gate.
-      cause <- tryCatch(private$verifyAndCommit(),
-        error = function(e) paste0("saved state could not be applied: ", conditionMessage(e)))
+      # Step 4. The server function has run with saved values, so resetting
+      # them could not undo what it did with them: saved state that does not
+      # fit this code ends the session (server.R's endOnError()).
+      cause <- tryCatch(private$verify(),
+        error = function(e) paste0("saved state could not be checked: ", conditionMessage(e)))
       if (!is.null(cause)) {
-        private$revertAll()
-        private$revertUserData()
-        # Sources created at the first flush keep their initial values.
-        private$records <- list()
-        private$outcomeValue <- list(resumed = "inputs", cause = cause,
-                                     values = 0L, inputs = length(record$inputs))
-      } else {
-        private$outcomeValue <- list(resumed = "snapshot", cause = NULL,
-                                     values = length(private$applied), inputs = length(record$inputs))
-        # The record we read was deleted (single use); write our own now
-        # rather than after the debounce. A no-op without a writer (Mock).
-        self$writeNow()
+        message(sprintf(
+          "Resume failed after the server function ran: %s. The session ended; reloading the page starts fresh. Set or bump appVersion in enableResume() when a deploy changes what the app saves.",
+          cause))
+        rlang::abort(paste0("Saved state does not fit the app: ", cause), class = "shiny_resume_failed")
       }
+      private$outcomeValue <- list(resumed = "snapshot", cause = NULL,
+                                   values = length(private$applied), inputs = length(record$inputs))
       private$phase <- "restoring"
       private$session$onFlushed(function() self$finishResume(), once = TRUE)
       completed <- TRUE
       private$outcomeValue
     },
 
-    # Step 6: the client's inputs that differ from the record's are applied
-    # now, skipping names an `update` changed since step 2.
+    # Step 6. First the replacement record (the one read was deleted): after
+    # the first flush, so sources rebuilt by hooks and first-flush observers
+    # are in it; before live changes, so its inputs still match the sources
+    # computed from them and a change made while disconnected still looks
+    # like one to the next resume. Then the client's inputs that differ from
+    # the record's apply, skipping names an `update` changed since step 2.
     finishResume = function() {
       live <- private$liveSet
       if (is.null(live)) return(invisible())
+      self$writeNow()
+      private$outcomeValue$values <- length(private$applied)
+      unclaimed <- setdiff(names(private$records), private$claimed)
+      private$outcomeValue$unclaimed <- unclaimed
+      if (length(unclaimed)) {
+        self$devmodeInform("unclaimed", sprintf(
+          "Saved values for %s were not restored because nothing recreated them, probably because an observeEvent() handler creates them and handlers whose events already happened do not run again. Create them from state instead, or in session$onResume() (rule 3 of the rules of reactives in ?enableResume).",
+          paste(unclaimed, collapse = ", ")))
+      }
       changed <- list()
       for (name in names(live$inputs)) {
         if (name %in% live$fileInputs || name %in% private$updated) next
@@ -358,7 +399,6 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       }
       private$setClientData(changedCd, force = TRUE)
       private$outcomeValue$skipped <- private$skipped
-      private$outcomeValue$reran <- private$reran
       private$leave()
       invisible()
     },
@@ -371,8 +411,19 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       private$skipped <- c(private$skipped, label)
       invisible()
     },
-    noteInitRan = function(label, why) {
-      private$reran[[length(private$reran) + 1L]] <- list(label = label, why = why)
+    # excludeFromResume() on a source whose saved value was applied during
+    # this resume. Before the app used that value, the source goes back to its
+    # constructor value; after, nothing can undo what the app did with it.
+    excludeRestored = function(state) {
+      # A source that lost its identity to a duplicate label has no entry.
+      entry <- if (is.null(state$id)) NULL else private$entries[[state$id]]
+      if (isTRUE(state$used)) {
+        rlang::abort(sprintf(
+          "excludeFromResume() was called on `%s` after the app used its restored value. Call it before the first read, for example around the constructor: `x <- excludeFromResume(reactiveVal(...))`.",
+          entry$label %||% state$id %||% "<unnamed>"), class = "shiny_resume_exclude_late")
+      }
+      if (!is.null(entry)) private$revertOne(entry, state$id)
+      state$watch <- FALSE
       invisible()
     },
     outcome = function() private$outcomeValue
@@ -385,6 +436,7 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
     ordinals = NULL,     # per-caller construction order of identical calls: fastmap
     retired = NULL,      # ids two or more sources shared; none of them gets it
     informed = NULL,
+    codeHashValue = NULL,
 
     # writer
     store = NULL, key = NULL, gate = NULL, debounceMs = 1000,
@@ -393,10 +445,10 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
 
     # resuming
     phase = "idle",      # "idle" | "constructing" (server function running) | "restoring" (verified; first flush)
-    records = NULL, initials = NULL, applied = character(0), trips = list(),
+    records = NULL, omitted = character(0), initials = NULL, applied = character(0), claimed = character(0), trips = list(),
     liveSet = NULL, recordInputs = NULL, recordClientData = NULL,
-    updated = character(0), skipped = character(0), reran = list(), outcomeValue = NULL,
-    restoredUserData = NULL,
+    updated = character(0), skipped = character(0), outcomeValue = NULL,
+    watched = list(),
 
     orphan = function(entry, reason, counted) {
       entry$reason <- reason
@@ -490,7 +542,12 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
     userDataValues = function(maxNode, addRow) {
       ud <- private$session$userData
       out <- list()
+      exclude <- private$session$.resumeSettings$userDataExclude
       for (name in ls(ud, all.names = TRUE)) {
+        if (name %in% exclude) {
+          addRow("userData", name, "", FALSE, "userDataExclude")
+          next
+        }
         value <- get(name, envir = ud, inherits = FALSE)
         reason <- tryCatch(private$userDataReason(value, maxNode),
           error = function(e) snapshot_check_failed(e))
@@ -509,9 +566,10 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
 
     # ---- resume internals ----
 
-    # A source without a usable record trips the gate. Trips are collected
-    # and judged at verify: the server function may mark the source with
-    # disableResume() after its constructor returned.
+    # A source without a usable record is a trip that ends the session if it
+    # still counts at verify. Trips are collected and judged there: the
+    # server function may mark the source with excludeFromResume() after its
+    # constructor returned.
     trip = function(id, node, reason) {
       private$trips[[length(private$trips) + 1L]] <- list(id = id, node = node, reason = reason)
       invisible()
@@ -532,18 +590,18 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
     applyRecord = function(id, entry, record) {
       ok <- tryCatch({ entry$apply(record); TRUE },
         error = function(e) { private$trip(id, entry$node, paste0("saved value could not be applied: ", conditionMessage(e))); FALSE })
-      if (ok) private$applied <- c(private$applied, id)
+      if (ok) {
+        private$applied <- c(private$applied, id)
+        private$claimed <- c(private$claimed, id)
+        entry$node$.snapshot$watch <- TRUE
+        private$watched <- c(private$watched, list(entry$node$.snapshot))
+      }
       invisible(ok)
     },
 
-    # Step 4: the gate's cause, or NULL. A marked source that got a record
-    # (it was unmarked when the record was written) goes back to its initial
-    # value; an unmarked source without an identity blocks.
-    verifyAndCommit = function() {
-      for (id in private$applied) {
-        entry <- private$entries[[id]]
-        if (!is.null(entry) && isTRUE(entry$node$.snapshot$skip)) private$revertOne(entry, id)
-      }
+    # Step 4: why saved state does not fit, or NULL. An unmarked source that
+    # lost its identity to a shared label counts too.
+    verify = function() {
       for (entry in private$orphans) {
         if (isTRUE(entry$counted) && !isTRUE(entry$node$.snapshot$skip)) {
           private$trip(paste(entry$ns, entry$kind, entry$label %||% "<unnamed>", sep = "|"), entry$node, entry$reason)
@@ -559,35 +617,12 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       invisible()
     },
 
-    revertAll = function() {
-      for (id in private$applied) {
-        entry <- private$entries[[id]]
-        if (!is.null(entry)) private$revertOne(entry, id)
-      }
-      private$applied <- character(0)
-      invisible()
-    },
-
     restoreUserData = function(values) {
+      values <- values[setdiff(names(values), private$session$.resumeSettings$userDataExclude)]
       ud <- private$session$userData
       for (name in names(values)) {
         assign(name, values[[name]], envir = ud)
-        private$restoredUserData[name] <- list(values[[name]])
       }
-      invisible()
-    },
-
-    # On a gate trip, a restored name goes only if it still holds the object
-    # the record gave it; the server function's own writes stay.
-    revertUserData = function() {
-      ud <- private$session$userData
-      for (name in names(private$restoredUserData)) {
-        if (exists(name, envir = ud, inherits = FALSE) &&
-            identical(get(name, envir = ud, inherits = FALSE), private$restoredUserData[[name]])) {
-          rm(list = name, envir = ud)
-        }
-      }
-      private$restoredUserData <- list()
       invisible()
     },
 
@@ -607,13 +642,15 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
     },
 
     leave = function() {
+      for (state in private$watched) { state$watch <- FALSE; state$used <- FALSE }
+      private$watched <- list()
       private$phase <- "idle"
       private$records <- NULL
+      private$omitted <- character(0)
       private$initials <- NULL
       private$liveSet <- NULL
       private$recordInputs <- NULL
       private$recordClientData <- NULL
-      private$restoredUserData <- NULL
       private$updated <- character(0)
       invisible()
     }
@@ -646,6 +683,20 @@ snapshot_holding_back <- function(domain) {
   isTRUE(tryCatch(.subset2(domain, ".resumeHoldBack"), error = function(e) FALSE))
 }
 
+# Closure state is never saved, so the variables a held-back handler would
+# have assigned keep their initial values; devmode names them.
+snapshot_inform_closure_vars <- function(label, func) {
+  vars <- snapshot_hazards(snapshot_user_body(func))
+  if (!length(vars)) return(invisible())
+  one <- length(vars) == 1L
+  devmode_inform(sprintf(
+    "%s was held back on resume; it assigns %s, whose %s not saved. Keep %s in a reactiveVal() or session$userData, or rebuild %s in session$onResume().",
+    label, paste(vars, collapse = ", "), if (one) "value was" else "values were",
+    if (one) "it" else "them", if (one) "it" else "them"
+  ), .frequency = "always")
+  invisible()
+}
+
 # The `.snapshot` state of a tracked source: an environment the registry and
 # the node update in place. Untracked nodes keep `.snapshot = NULL`.
 snapshot_node_state <- function(registry, ...) {
@@ -654,6 +705,10 @@ snapshot_node_state <- function(registry, ...) {
   state$id <- NULL
   state$skip <- FALSE
   state$skipReason <- NULL
+  # While a resume runs: `watch` once a saved value was applied, `used` once
+  # the app read or wrote it since (snapshot_note_use()).
+  state$watch <- FALSE
+  state$used <- FALSE
   state
 }
 
@@ -665,6 +720,7 @@ snapshot_track_val <- function(impl, registry) {
   impl$.snapshot <- snapshot_node_state(registry,
     value = function() private$value,
     destroyed = function() isTRUE(private$.destroyed),
+    apply = function(record) private$value <- record$value,
     revert = function(initial) {
       private$value <- initial
       # Something may have read the restored value already; it must see the revert.
@@ -679,6 +735,13 @@ snapshot_track_val <- function(impl, registry) {
 # as sources).
 snapshot_track_values <- function(impl, registry, internal = FALSE) {
   impl$.snapshot <- snapshot_node_state(registry,
+    apply = function(record) {
+      vals <- record$value
+      order <- record$order
+      vals <- lapply(order, function(key) vals[[key]])   # read all before setting any
+      for (i in seq_along(order)) impl$.values$set(order[[i]], vals[[i]])
+      impl$.nameOrder <- unique(c(order, impl$.nameOrder))
+    },
     revert = function(initial) snapshot_values_revert(impl, initial)
   )
   if (internal) {
@@ -694,13 +757,7 @@ snapshot_track_values <- function(impl, registry, internal = FALSE) {
 snapshot_register_values <- function(impl, registry, identity, domain, initial) {
   snapshot_track_values(impl, registry)
   registry$registerSource(impl, "reactiveValues", identity, domain, initial = initial,
-    apply = function(record) {
-      vals <- unserialize(record$bytes)
-      order <- record$order
-      vals <- lapply(order, function(key) vals[[key]])   # read all before setting any
-      for (i in seq_along(order)) impl$.values$set(order[[i]], vals[[i]])
-      impl$.nameOrder <- unique(c(order, impl$.nameOrder))
-    }
+    apply = impl$.snapshot$apply
   )
   invisible()
 }

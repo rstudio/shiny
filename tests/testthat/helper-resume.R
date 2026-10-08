@@ -16,6 +16,16 @@ local_enable_resume <- function(..., .env = parent.frame()) {
   invisible()
 }
 
+# Points the app directory (getShinyOption("appDir")) at a fresh temp dir for
+# the calling test; the record key and the code hash both read it.
+local_app_dir <- function(envir = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = envir)
+  old <- getShinyOption("appDir")
+  shinyOptions(appDir = dir)
+  withr::defer(shinyOptions(appDir = old), envir = envir)
+  dir
+}
+
 file_mode <- function(path) as.character(file.info(path)$mode)
 
 # Runs `server` in a fresh MockShinySession exactly as testServer() does and
@@ -82,21 +92,24 @@ snapshot_eval_no_srcref <- function(text, env = parent.frame()) {
 # returns everything a test needs. `live` is what the returning client
 # reports (default: what the record has).
 snapshot_roundtrip <- function(server, drive = function(session) NULL, live = NULL,
-                               second = MockShinySession$new()) {
+                               second = MockShinySession$new(), resume_server = server) {
+  force(resume_server)
   first <- snapshot_session(server)
   drive(first)
   first$flushReact()
   drain_later()
   record <- first$.snapshotRegistry$snapshot()
   record$identity <- snapshot_identity(first)
-  record <- unserialize(serialize(record, NULL))
+  record <- snapshot_decode_sources(unserialize(serialize(record, NULL)))
   reset_spies()
-  server <- capture_env(server)
+  resume_server <- capture_env(resume_server)
   outcome <- second$.snapshotRegistry$resume(
     record,
     live = list(inputs = live %||% record$inputs, clientData = list(), fileInputs = character(0)),
-    run = function() withMockContext(second, server(input = second$input, output = second$output, session = second))
+    run = function() withMockContext(second, resume_server(input = second$input, output = second$output, session = second))
   )
+  # Step 4a, as ShinySession$.resumeSession() runs it before sending `resumed`.
+  withMockContext(second, second$.resumeCallbacks$run(identical(outcome$resumed, "snapshot")))
   # Changed live inputs apply after the first flush, so their dependents run in the second.
   second$flushReact()
   second$flushReact()

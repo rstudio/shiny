@@ -85,3 +85,77 @@ test_that("deleteSnapshot() removes the record and cancels a pending write", {
   expect_false("scheduleDelete" %in% names(SnapshotRegistry$public_methods))
   expect_false("pause" %in% names(SnapshotRegistry$public_methods))
 })
+
+test_that("writer snapshots omit reports without changing saved state", {
+  s <- snapshot_session(function(input, output, session) {
+    v <- reactiveVal(1)
+    rv <- reactiveValues(a = 2)
+  })
+  full <- s$.snapshotRegistry$snapshot()
+  full$report <- NULL
+  expect_identical(s$.snapshotRegistry$snapshot(report = FALSE), full)
+
+  store <- SnapshotStore$new(file.path(withr::local_tempdir(), "s"))
+  key <- configure_mock_writer(s, store)
+  local_mocked_bindings(snapshot_report_frame = function(...) stop("report constructed"))
+  expect_identical(s$.snapshotRegistry$writeNow(), TRUE)
+  expect_identical(node_value(store$read(key)$sources[["|reactiveVal|v"]]), 1)
+})
+
+test_that("an immediate write clears changes awaiting a flush", {
+  s <- snapshot_session(function(input, output, session) { v <- reactiveVal(1) })
+  writes <- 0L
+  store <- list(write = function(key, value) writes <<- writes + 1L,
+                claimed = function(key) FALSE, filesDir = function(key) file.path(tempdir(), "none"))
+  configure_mock_writer(s, store)
+  isolate(s$env$v(2))
+  expect_identical(s$.snapshotRegistry$writeNow(), TRUE)
+  s$flushReact()
+  s$elapse(1000)
+  expect_identical(writes, 1L)
+})
+
+test_that("a failed write keeps the previous record's upload copies", {
+  local_snapshot_store_dir()
+  up_app <- function(input, output, session) output$o <- renderText(input$f$name)
+  live <- live_session(up_app, outputs = "o")
+  live_upload(live$session, "f", "a.csv", "first")
+  reg <- live$session$.snapshotRegistry
+  expect_true(reg$writeNow())
+  key <- live_key(live); store <- snapshot_store()
+  old <- list.files(store$filesDir(key))
+  live_upload(live$session, "f", "b.csv", "second")
+  reg$configureWriter(list(write = function(key, value) stop("disk full"), filesDir = store$filesDir,
+                           claimed = function(key) FALSE,
+                           delete = function(key) invisible()),
+                      key, function() TRUE, 1000)
+  expect_message(expect_false(reg$writeNow()), "could not be written: disk full")
+  expect_true(all(file.exists(file.path(store$filesDir(key), old))))
+})
+
+test_that("a write to a claimed key copies no uploads", {
+  local_snapshot_store_dir()
+  up_app <- function(input, output, session) output$o <- renderText(input$f$name)
+  live <- live_session(up_app, outputs = "o")
+  live_upload(live$session, "f", "a.csv", "first")
+  reg <- live$session$.snapshotRegistry
+  expect_true(reg$writeNow())
+  key <- live_key(live); store <- snapshot_store()
+  store$claim(key)
+  expect_false(reg$writeNow())
+  expect_false(dir.exists(store$filesDir(key)))
+})
+
+test_that("a write after the last upload is gone removes its copy", {
+  local_snapshot_store_dir()
+  up_app <- function(input, output, session) output$o <- renderText(input$f$name)
+  live <- live_session(up_app, outputs = "o")
+  live_upload(live$session, "f", "a.csv", "first")
+  reg <- live$session$.snapshotRegistry
+  expect_true(reg$writeNow())
+  key <- live_key(live); store <- snapshot_store()
+  expect_length(list.files(store$filesDir(key)), 1)
+  live_set(live$session, f = NULL)
+  expect_true(reg$writeNow())
+  expect_identical(list.files(store$filesDir(key)), character(0))
+})

@@ -110,7 +110,7 @@ snapshot_roundtrip <- function(server, drive = function(session) NULL, live = NU
   )
   # Step 4a, as ShinySession$.resumeSession() runs it before sending `resumed`.
   withMockContext(second, second$.resumeCallbacks$run(identical(outcome$resumed, "snapshot")))
-  # Changed live inputs apply after the first flush, so their dependents run in the second.
+  # Two flushes: the merged inputs render in the first; anything an onResume() callback invalidated, in the second.
   second$flushReact()
   second$flushReact()
   list(first = first, second = second, record = record, outcome = second$.snapshotRegistry$outcome(),
@@ -186,6 +186,29 @@ resume_real <- function(server, data, ws = fake_ws(), spy = NULL, before = funct
   run <- function() withReactiveDomain(s, isolate(server(input = s$input, output = s$output, session = s)))
   outcome <- s$.resumeSession(data, run)
   flushReact(); s$flushOutput()
+  list(session = s, outcome = outcome, ws = ws)
+}
+
+# Drives a real ShinySession as server.R does for a `resume` followed by the
+# `update`s the client queued while disconnected: `.resumeSession()`, then
+# manageInputs() for each update (now = FALSE, as the `update` branch does).
+# `updates_before_flush` is whether those updates are processed before the
+# first flush (one httpuv drain handed both frames to R) or after it.
+resume_with_updates <- function(server, data, updates = list(), updates_before_flush = TRUE,
+                                ws = fake_ws(), envir = parent.frame()) {
+  s <- ShinySession$new(ws)
+  local_cancel_writes(s, envir)
+  run <- function() withReactiveDomain(s, isolate(server(input = s$input, output = s$output, session = s)))
+  outcome <- s$.resumeSession(data, run)
+  apply_updates <- function() {
+    for (u in updates) s$manageInputs(withReactiveDomain(s, applyInputHandlers(u, s)))
+  }
+  settle <- function() for (i in 1:4) { flushReact(); s$flushOutput(); drain_later() }
+  if (updates_before_flush) {
+    apply_updates(); settle()
+  } else {
+    settle(); apply_updates(); settle()
+  }
   list(session = s, outcome = outcome, ws = ws)
 }
 

@@ -17,7 +17,7 @@ message: `init`, or `resume` when it is reconnecting.
 | method | data | when |
 |---|---|---|
 | `init` | object of all input values; keys may carry a `:type` suffix (`btn:shiny.action`), plus `.clientdata_*` keys | first message of a new session |
-| `resume` | `{ "token"?: "<resumeToken>", "inputs": <the object init would carry> }` | first message when reconnecting |
+| `resume` | `{ "token"?: "<resumeToken>", "inputs": <the input set as of the moment the previous connection was lost> }` | first message when reconnecting; the `update`s queued while disconnected follow at once, in order |
 | `update` | object of changed input values, same key rules | whenever inputs change |
 | `unload` | `{ "method": "unload", "args": [], "tag": <n> }` | on `pagehide`, unless the page enters the back/forward cache |
 | `<other>` | `{ method, args, tag, blobs? }` | RPC (`@uploadInit`, `@uploadEnd`); the server answers with `response` carrying the same `tag` |
@@ -38,7 +38,7 @@ those keys.
 
 ```json
 { "method": "resume",
-  "data": { "inputs": { "...": "the complete current input set, as init carries it" } } }
+  "data": { "inputs": { "...": "the input set as of the moment the previous connection was lost" } } }
 ```
 
 The server treats it as `init` with one difference: the session's restore
@@ -50,6 +50,12 @@ inputs changed since the page loaded. `inputs` missing or not an object is
 treated as empty. Entries whose key ends in `:shiny.file` (bookmark-restore
 values the page rendered into file inputs) are dropped: their files live in
 a bookmark directory the new session does not have.
+
+`inputs` is the client's input set **as of the disconnect**, not its current
+one. Every change the user made while disconnected was queued as an
+ordinary `update` message, and the client sends those right after `resume`,
+in order. So the server sees each outage-era change exactly once, as live
+input, after the restored state; nothing in `inputs` is an event.
 
 ### `allowReconnect` (server → client)
 
@@ -102,8 +108,18 @@ messages with one token (a duplicated tab): the first gets the record, the
 second resumes from inputs only. A `dom` key is ignored.
 
 On every `resume`, with or without a token, resume on or off, the server
-holds back the first run of each `observeEvent()` handler: the replayed
-inputs are events that already happened.
+treats `inputs` as state the previous session already handled: it applies
+them before the first `values` message (with a record, only the ones that
+differ from the record, after the server function has run and the state
+has been verified) and holds back the first run of each `observeEvent()`
+handler. The queued `update`s that follow `resume` are processed after that
+first `values` message, as ordinary input, so each outage-era change runs
+its handlers exactly once. An `update` the previous session never processed
+(sent after its last processed message but before the browser noticed the
+close, or on a reconnect attempt that opened but was not answered) is in
+`inputs` and is not replayed. A server implementation
+must treat every `update` as an event even when the value is unchanged, as
+R's `input` does.
 
 ### `resumed` (server → client, once, before the first `values`)
 

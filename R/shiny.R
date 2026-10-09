@@ -255,11 +255,12 @@ workerId <- local({
 #' }
 #' \item{resumeReport()}{
 #'   Returns a data frame describing what resuming this session restores:
-#'   one row per reactive value and input, with `kind` (`"reactiveVal"`,
-#'   `"reactiveValues"`, `"userData"`, `"input"`), `label`, `namespace`,
-#'   `adoptable` (whether it restores) and `reason` (why not, or `NA`).
+#'   one row per reactive value and `session$userData` entry, with `kind`
+#'   (`"reactiveVal"`, `"reactiveValues"`, `"userData"`), `label`,
+#'   `namespace`, `restores` (whether it restores) and `reason` (why not, or
+#'   `NA`).
 #'   Printing groups the rows by reason. Intended for tests and audits, e.g.
-#'   `testServer(server, { stopifnot(all(session$resumeReport()$adoptable)) })`.
+#'   `testServer(server, { stopifnot(all(session$resumeReport()$restores)) })`.
 #'   Empty in a session with resume off. See [enableResume()].
 #' }
 #' \item{request}{
@@ -581,6 +582,7 @@ ShinySession <- R6Class(
     progressKeys = 'character',
     resumeToken = NULL,
     endedForGood = FALSE,
+    resumeAbandoned = FALSE, # saved state did not fit; this session writes nothing
     serverStarted = FALSE,   # nothing is saved before the server function runs
     reconnectOptOut = FALSE,     # session$allowReconnect(FALSE) with resume on
     unloaded = FALSE,   # the page said it is going away; the record is gone
@@ -726,12 +728,13 @@ ShinySession <- R6Class(
     # on has one, so other sessions pay nothing for the feature.
     startSnapshots = function() {
       reg <- SnapshotRegistry$new(self)
+      appId <- snapshot_app_id()
       reg$configureWriter(
-        function() snapshot_store(),
-        snapshot_record_key(private$resumeToken),
+        function() snapshot_store(appId),
+        snapshot_record_key(private$resumeToken, appId),
         function() {
           private$serverStarted && !private$endedForGood && !private$unloaded &&
-            !private$reconnectOptOut
+            !private$reconnectOptOut && !private$resumeAbandoned
         },
         self$.resumeSettings$debounce
       )
@@ -1590,13 +1593,23 @@ ShinySession <- R6Class(
       invisible()
     },
 
+    # Saved state did not fit once the server function ran. Unlike
+    # .endForGood(), no `allowReconnect: false`: the record is already
+    # claimed, so the client's retry with the same token resumes from inputs
+    # only. This session writes nothing, so nothing under its own token can
+    # be resumed either.
+    .abandonResume = function() {
+      private$resumeAbandoned <- TRUE
+      invisible()
+    },
+
     # The `resume` branch of the WebSocket handler, resume on or off (step 1
-    # here, steps 2-4.5 in SnapshotRegistry$resume(), 4a-4b in finish(), step
+    # here, steps 2-4 in SnapshotRegistry$resume(), 4a-4b in finish(), step
     # 6 in SnapshotRegistry$finishResume()). `data` is the decoded message;
     # `runServer` runs the app's server function. Every failure before the
     # server function runs falls through to inputs-only; saved state that
-    # does not fit once it has run ends the session; the server function
-    # never runs twice. onResume() callbacks see the merged inputs on both
+    # does not fit once it has run closes the session for an inputs-only retry; the server function
+    # never runs twice. onResume() callbacks see the client's inputs on both
     # paths.
     .resumeSession = function(data, runServer) {
       reg <- self$.snapshotRegistry
@@ -1648,6 +1661,14 @@ ShinySession <- R6Class(
               "Outputs %s are on the page but were not defined after resuming, probably because an observeEvent() handler defines them and handlers whose events already happened do not run again. Build them from state instead, or rebuild them in session$onResume() (rule 3 of the rules of reactives in ?enableResume).",
               paste(undefined, collapse = ", ")))
           }
+          plain <- if (in_devmode()) {
+            reg$actionObservers(vapply(private$.outputs, function(o) o$.reactId, character(1)))
+          }
+          if (length(plain)) {
+            reg$devmodeInform("action-observers", sprintf(
+              "%s read an action button on resume. A plain observer runs again when a page resumes, and a button's count comes back non-zero, so an observer used as a handler, such as observe({ req(input$go); send() }), acts as if clicked. Use observeEvent(input$go, send()), whose handler is held back on resume (rule 4 of the rules of reactives in ?enableResume).",
+              paste0("`", plain, "`", collapse = ", ")))
+          }
           snapshot_resume_otel(self, out)
         }, once = TRUE)
         invisible(outcome$resumed)
@@ -1678,16 +1699,14 @@ ShinySession <- R6Class(
       store <- pre$store
       key <- pre$key
 
-      # Step 2. Seed before input handlers run: the shiny.file handler reads
-      # the restore context's dir. File inputs stay out of what
-      # restoreInput() sees: a re-rendered fileInput() would send a server
-      # path back through the handler.
-      snapshot_seed_restore_context(self, record$inputs[setdiff(names(record$inputs), record$fileInputs)],
-                                    dir = store$filesDir(key))
-      handled <- snapshot_apply_handlers(live, self)
+      # The restore context's `dir` is where the `shiny.file` handler finds
+      # the record's uploads. File inputs stay out of what restoreInput()
+      # sees: a re-rendered fileInput() would send a server path back
+      # through the handler.
+      seedRestore(dir = store$filesDir(key), fileInputs = names(record$fileInputs))
+      handled <- snapshot_apply_handlers(dropBookmarkFiles(live), self)
       notifyInputs(handled)
       record <- snapshot_restore_uploads(record, self)
-      seedRestore(dir = store$filesDir(key), fileInputs = record$fileInputs)
       # Single use, which also settles a duplicated tab's race; the uploads
       # were copied out above, so the record's files go with it.
       deleted <- tryCatch(store$claim(key), error = function(e) e)

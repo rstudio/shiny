@@ -19,10 +19,10 @@ off, overriding the \code{SHINY_RESUME} environment variable. With \code{FALSE}
 the other arguments are ignored.}
 
 \item{appVersion}{\code{NULL}, or a string or number recorded with the saved
-state. With \code{NULL}, a hash stands in: the app's R files (the ones Shiny
-loads: \code{app.R}, \code{ui.R}, \code{server.R}, \code{global.R} and the \verb{R/} folder) and,
-when the server function comes from an installed package, that package's
-version. A deploy that changes any of them makes sessions resume from
+state. With \code{NULL}, a hash stands in: every \code{.R} file at the top
+level of the app directory and in its \verb{R/} folder (so \code{app.R}, \code{ui.R},
+\code{server.R} and \code{global.R} among them) and, when the server function
+comes from an installed package, that package's version. A deploy that changes any of them makes sessions resume from
 their inputs only. Set \code{appVersion} when the code lives elsewhere (a
 package whose version does not change with every deploy, a framework
 that keeps code in another folder), or to keep saved state across a
@@ -53,11 +53,12 @@ own initialization runs, for example
 With resume on, Shiny saves each session's state as it goes, and a page
 whose connection drops reconnects and continues from it, whether the R
 process survived or was restarted: \code{\link[=reactiveVal]{reactiveVal()}} and \code{\link[=reactiveValues]{reactiveValues()}}
-values, \code{input}, uploaded files and \code{session$userData} come back;
-\code{\link[=observeEvent]{observeEvent()}} handlers whose events already happened do not fire again;
-\code{\link[=reactive]{reactive()}} expressions and outputs recompute. What the user did while
-the page was disconnected (clicks, typing, slider moves) arrives after the
-restored state as ordinary input and is handled once.
+values, uploaded files and \code{session$userData} come back, and \code{input} holds
+the values the browser had; \code{\link[=observeEvent]{observeEvent()}} handlers whose events already
+happened do not fire again; \code{\link[=reactive]{reactive()}} expressions and outputs recompute.
+What the user did while the page was disconnected (clicks, typing, slider
+moves) arrives after the restored state as ordinary input and is handled
+once.
 
 \code{enableResume()} turns resume on for an app and configures it;
 \code{enableResume(FALSE)} turns it off. Call it at the top level of \code{app.R}
@@ -79,13 +80,17 @@ saved state, and \code{session$onResume()} runs code when a page reconnects
 that is still open.
 \item \strong{An unhandled error in an observer ends the session}, and its saved
 state is deleted. So does \code{session$close()}. The page is not retried.
-\item \strong{Saved state that no longer fits ends the session.} If, once the
-server function has run, a labelled source has no saved value (and was
-not left out with \code{\link[=excludeFromResume]{excludeFromResume()}}) or two sources share a label
-they did not share when the state was saved, the session ends as on an
-unhandled error and reloading the page starts fresh. Without
-\code{appVersion}, a change to the app's R files makes sessions resume from
-their inputs only instead, before anything runs.
+\item \strong{Saved state that no longer fits is dropped.} If, once the server
+function has run, a labelled source has no saved value (and was not
+left out with \code{\link[=excludeFromResume]{excludeFromResume()}}) or two sources share a label they
+did not share when the state was saved, the session closes and the page
+reconnects, resuming from its inputs only. The server function
+runs again, as it would on a reload. Without \code{appVersion}, a change to
+the app's R files makes sessions resume from their inputs only instead,
+before anything runs. The browser then shows "Reconnected, but your
+previous work could not be restored.", as it does whenever a page that
+had saved state resumes from its inputs only; call \code{event.preventDefault()}
+in a \code{shiny:resumed} handler to suppress it.
 \item Structure an \code{observeEvent()} handler created after startup (an output,
 a module server, an observer) does not come back on its own, because
 that handler does not run again. Rebuild it in \code{session$onResume()};
@@ -124,8 +129,12 @@ serialized (a connection, an R6 object, a closure), one over
 \code{maxNodeSize}, or two sources sharing a label when the state is saved
 block saved state for the whole session: it is restored all or nothing,
 so the session resumes from its inputs only and the log says why.
-\code{session$resumeReport()} lists every value and input with the reason it
-would not restore.
+\code{session$userData} is saved best-effort instead: an entry that cannot be
+saved is left out and reported, and the rest comes back. Sources are all or
+nothing because restoring some and not others can leave the app in a state
+it was never designed for.
+\code{session$resumeReport()} lists every value with the reason it would not
+restore.
 
 Values that commonly block resume because they carry an environment or a
 function: model fits and formulas created inside a function, ggplot
@@ -193,13 +202,21 @@ an \code{\link[=observe]{observe()}} over ids), or keep the ids in a \code{react
 rebuild in \code{session$onResume()}, as above. For a handler that builds
 one output from inputs, prefer \code{\link[=eventReactive]{eventReactive()}}:
 \code{n <- eventReactive(input$go, input$n)} with
-\code{output$plot <- renderPlot(make_plot(n()))} needs nothing on resume.
+\code{output$plot <- renderPlot(make_plot(n()))} needs nothing on resume. It
+recomputes from the current inputs; when the committed value matters
+(the \code{n} the user clicked Go with, not where the slider is now), store
+it in a \code{reactiveVal()} from \code{observeEvent()}.
 \item \strong{Accumulate into a reactive value from \code{observeEvent()}, not a plain
 \code{observe()}.} A plain observer has no event to hold back, so it runs
 on resume and applies its change again:
 \code{observe({ input$plus; isolate(count(count() + 1)) })} shows 4 after
 three clicks and a resume; \code{observeEvent(input$plus, count(count() + 1))}
 shows 3.
+The same goes for an observer used as a handler:
+\code{observe({ req(input$go); send() })} runs on resume and sends again,
+because a button's count comes back non-zero; write
+\code{observeEvent(input$go, send())}. In development mode Shiny names such
+observers.
 }
 
 On resume, inputs the previous session already had are restored, never
@@ -214,8 +231,7 @@ opened but was not answered. Design side effects so that losing one such
 event is harmless, rather than relying on exactly-once delivery.
 
 Also: \code{\link[=bindCache]{bindCache()}} with a persistent cache keeps expensive reactive
-expressions cheap after a restart; \code{\link[=eventReactive]{eventReactive()}} recomputes with the
-current inputs; \code{observeEvent(once = TRUE)} may fire once more after a
+expressions cheap after a restart; \code{observeEvent(once = TRUE)} may fire once more after a
 resume; process-scoped values (temp paths, process ids) serialize fine
 and are wrong after a restart; an unconditional top-level
 \code{session$userData$x <- 0} overwrites the saved value, so guard it with
@@ -229,9 +245,9 @@ fires with resume off, which is how an app that only calls
 
 \section{What the log says}{
 
-Each resume writes one line to standard error: \verb{Resumed: restored N values and M inputs; K event handlers held back}, or \verb{Resumed from inputs only: <cause>}, plus \verb{Outputs on the page with no definition after resume: ...} when rule 3 is broken. A resumed session also logs \verb{Saved values not restored because nothing recreated them: ...} when saved values
+Each resume writes one line to standard error: \verb{Resumed: restored N values; K event handlers held back}, or \verb{Resumed from inputs only: <cause>}, plus \verb{Outputs on the page with no definition after resume: ...} when rule 3 is broken. A resumed session also logs \verb{Saved values not restored because nothing recreated them: ...} when saved values
 had no source to go to by the end of the first flush (rule 3), and a
-session whose saved state does not fit logs \verb{Resume failed after the server function ran: ...} before it ends.
+session whose saved state does not fit logs \verb{Resume failed after the server function ran: ... The session restarted from inputs only.}
 }
 
 \section{What is saved, and where}{
@@ -239,32 +255,38 @@ session whose saved state does not fit logs \verb{Resume failed after the server
 With resume on, a record of the session is written shortly after each
 change and when the connection closes. It holds every labelled
 \code{reactiveVal()} and \code{reactiveValues()}, \code{session$userData} (minus
-\code{userDataExclude}), the client data, the current input values and copies
-of uploaded files. Three things are never written: \code{passwordInput()}
-values, inputs named in \code{session$setBookmarkExclude()}, and values marked
-with \code{\link[=excludeFromResume]{excludeFromResume()}}. Excluded inputs still come back after a
-reconnect, from the browser's own copy. A labelled reactive that holds a
-copy of an excluded input is still saved; exclude it with
-\code{\link[=excludeFromResume]{excludeFromResume()}}. Free-text inputs can hold personal data or pasted
-secrets; exclude them the same way.
+\code{userDataExclude}) and copies of uploaded files. Other input values are
+not saved: after a reconnect they come from the browser, which kept them.
+Values marked with \code{\link[=excludeFromResume]{excludeFromResume()}} are never written.
 
-Records go to the hosting platform's bookmark storage when it provides one,
-otherwise under \code{tools::R_user_dir("shiny", "cache")}; never in the app
-directory. The directory and each record are made readable only by the
-owner. A record is keyed by a 128-bit random token and the app's path,
-kept for 24 hours, and deleted when the page is closed, when the session
-ends for good, or when a resume reads it. Records are capped at 1 GiB and
-1000 in all; copies of uploaded files are not counted towards the 1 GiB
-and are deleted with their record. Nothing is written unless the app
-called \code{enableResume()} or the platform set \code{SHINY_RESUME}. On Windows the
-token comes from the \code{openssl} package when it is installed and from R's
-random number generator otherwise.
+Records live in the first of these that is set: the \code{SHINY_RESUME_DIR}
+environment variable (an operator's or hosting platform's explicit
+choice); on Posit Connect, a \code{shiny-resume} folder inside the content's
+persistent data directory (\code{CONNECT_CONTENT_DATA_DIR}, set when
+persistent data directories are enabled); otherwise under
+\code{tools::R_user_dir("shiny", "cache")}. Never in the app directory. Each
+app's records go in their own subdirectory, named by a hash of the app
+id: the \code{SHINY_RESUME_APP_ID} environment variable when set, else
+\code{CONNECT_CONTENT_GUID} on Posit Connect (unlike the bundle directory, it
+stays the same across deploys), else the app's directory. The directory
+and each record are made readable only by the owner. A record is keyed
+by a 128-bit random token and the app id, kept for 24 hours (a process
+prunes every app's expired records when it first opens the store), and
+deleted when the page is closed, when the session ends for good, or when
+a resume reads it. Each app's records are capped at 1 GiB and 1000 in all; copies
+of uploaded files are not counted towards the 1 GiB and are deleted with
+their record. Nothing is written unless the app called \code{enableResume()}
+or the platform set \code{SHINY_RESUME}. On Windows the token comes from the
+\code{openssl} package when it is installed and from R's random number
+generator otherwise.
 
-The fallback store is per machine. Behind a load balancer without sticky
-sessions a reconnect that lands on another machine resumes from inputs
-only, and a container without a persistent volume does the same after it
-restarts. Shiny already needs sticky sessions for its WebSocket, so this
-adds no new deployment requirement.
+A store is only as shared as its directory. On Connect, the persistent
+data directory survives worker restarts and, on shared storage, resumes
+across machines. Elsewhere the store is per machine: behind a load
+balancer without sticky sessions a reconnect that lands on another
+machine resumes from inputs only, and a container without a persistent
+volume does the same after it restarts. Shiny already needs sticky
+sessions for its WebSocket, so this adds no new deployment requirement.
 }
 
 \examples{

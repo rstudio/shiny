@@ -320,14 +320,16 @@ bindEvent.Observer <- function(x, ..., ignoreNULL = TRUE, ignoreInit = FALSE,
         function(value) {
           if (!initialized) {
             initialized <<- TRUE
+            holdingBack <- snapshot_holding_back(x$.domain)
+            registry <- if (holdingBack) snapshot_registry(x$.domain)
+            # Tells this observer apart from a plain observe() that reads a
+            # button (SnapshotRegistry$actionObservers()), ignoreInit or not.
+            if (!is.null(registry)) registry$noteEventObserver(x$.reactId)
             if (ignoreInit) return()
             # A resume: this event already happened in the session this one
             # continues, so the first run is held back. The event expression
-            # was evaluated above, so the dependency stands. The payload-vs-
-            # record merge (SnapshotRegistry$mergeLiveInputs()) relies on
-            # this too: its values are state, and land inside this window.
-            if (snapshot_holding_back(x$.domain)) {
-              registry <- snapshot_registry(x$.domain)
+            # was evaluated above, so the dependency stands.
+            if (holdingBack) {
               if (!is.null(registry)) registry$noteInitSkipped(x$.label)
               snapshot_inform_closure_vars(x$.label, valueFunc)
               return()

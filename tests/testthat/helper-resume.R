@@ -6,6 +6,8 @@ local_snapshot_store_dir <- function(envir = parent.frame()) {
     R_USER_CACHE_DIR = dir,
     SHINY_RESUME_DIR = NA,
     CONNECT_CONTENT_DATA_DIR = NA,
+    SHINY_RESUME_APP_ID = NA,
+    CONNECT_CONTENT_GUID = NA,
     .local_envir = envir
   )
   snapshot_store_reset()
@@ -23,7 +25,7 @@ local_enable_resume <- function(..., .env = parent.frame()) {
 }
 
 # Points the app directory (getShinyOption("appDir")) at a fresh temp dir for
-# the calling test; the record key and the code hash both read it.
+# the calling test; the app id (without SHINY_RESUME_APP_ID or CONNECT_CONTENT_GUID) and the code hash both read it.
 local_app_dir <- function(envir = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = envir)
   old <- getShinyOption("appDir")
@@ -34,7 +36,7 @@ local_app_dir <- function(envir = parent.frame()) {
 
 # Clears a leaked app directory (runApp() in an earlier test file leaves one in
 # the global options). A session made by createAppHandlers() reads the app's
-# options, not the global ones, so there the app path falls back to getwd();
+# options, not the global ones, so there the app id falls back to getwd();
 # the test must write its records under that same path.
 local_no_app_dir <- function(envir = parent.frame()) {
   old <- getShinyOption("appDir")
@@ -107,7 +109,7 @@ snapshot_eval_no_srcref <- function(text, env = parent.frame()) {
 # Runs `server` in a mock session, drives it, takes its record, resumes a
 # second mock session from it (through serialize(), as the store would), and
 # returns everything a test needs. `live` is what the returning client
-# reports (default: what the record has).
+# reports (default: the first session's inputs).
 snapshot_roundtrip <- function(server, drive = function(session) NULL, live = NULL,
                                second = MockShinySession$new(), resume_server = server) {
   force(resume_server)
@@ -122,12 +124,12 @@ snapshot_roundtrip <- function(server, drive = function(session) NULL, live = NU
   resume_server <- capture_env(resume_server)
   outcome <- second$.snapshotRegistry$resume(
     record,
-    live = list(inputs = live %||% record$inputs, clientData = list(), fileInputs = character(0)),
+    live = list(inputs = live %||% isolate(reactiveValuesToList(first$input)), clientData = list()),
     run = function() withMockContext(second, resume_server(input = second$input, output = second$output, session = second))
   )
   # Step 4a, as ShinySession$.resumeSession() runs it before sending `resumed`.
   withMockContext(second, second$.resumeCallbacks$run(identical(outcome$resumed, "snapshot")))
-  # Two flushes: the merged inputs render in the first; anything an onResume() callback invalidated, in the second.
+  # Two flushes: the inputs render in the first; anything an onResume() callback invalidated, in the second.
   second$flushReact()
   second$flushReact()
   list(first = first, second = second, record = record, outcome = second$.snapshotRegistry$outcome(),

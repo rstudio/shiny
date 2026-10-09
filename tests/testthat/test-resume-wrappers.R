@@ -13,12 +13,12 @@ test_that("ExtendedTask keeps one labelled state value; an anonymous task is int
 
 test_that("a running ExtendedTask restores as an interrupted error; a finished one restores its result", {
   rec_for <- function(state) snapshot_decode_sources(list(
-    format = 2L, complete = TRUE, blocked = list(), inputs = list(), clientData = list(), fileInputs = character(0),
+    format = 4L, complete = TRUE, blocked = list(), fileInputs = list(),
     userData = list(), sources = list("|reactiveVal|ExtendedTask task" = list(kind = "reactiveVal", bytes = serialize(state, NULL, xdr = FALSE)))
   ))
   run_with <- function(rec) {
     s <- MockShinySession$new()
-    s$.snapshotRegistry$resume(rec, live = list(inputs = list(), clientData = list(), fileInputs = character(0)),
+    s$.snapshotRegistry$resume(rec, live = list(inputs = list(), clientData = list()),
       run = function() withMockContext(s, { task <- ExtendedTask$new(function() 1); s$env$task <- task }))
     s
   }
@@ -56,11 +56,11 @@ test_that("an existing ExtendedTask marked during a resume starts as never invok
   for (status in c("success", "running")) {
     state <- list(status = status, value = if (status == "success") list(value = 42, visible = TRUE), error = NULL)
     rec <- snapshot_decode_sources(list(
-      format = 3L, complete = TRUE, blocked = list(), inputs = list(), clientData = list(), fileInputs = character(0),
+      format = 4L, complete = TRUE, blocked = list(), fileInputs = list(),
       userData = list(), sources = list("|reactiveVal|ExtendedTask task" = list(kind = "reactiveVal", bytes = serialize(state, NULL, xdr = FALSE)))
     ))
     s <- MockShinySession$new()
-    s$.snapshotRegistry$resume(rec, live = list(inputs = list(), clientData = list(), fileInputs = character(0)),
+    s$.snapshotRegistry$resume(rec, live = list(inputs = list(), clientData = list()),
       run = function() withMockContext(s, {
         task <- ExtendedTask$new(function() 1)
         excludeFromResume(task)

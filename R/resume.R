@@ -7,11 +7,12 @@ NULL
 #' With resume on, Shiny saves each session's state as it goes, and a page
 #' whose connection drops reconnects and continues from it, whether the R
 #' process survived or was restarted: [reactiveVal()] and [reactiveValues()]
-#' values, `input`, uploaded files and `session$userData` come back;
-#' [observeEvent()] handlers whose events already happened do not fire again;
-#' [reactive()] expressions and outputs recompute. What the user did while
-#' the page was disconnected (clicks, typing, slider moves) arrives after the
-#' restored state as ordinary input and is handled once.
+#' values, uploaded files and `session$userData` come back, and `input` holds
+#' the values the browser had; [observeEvent()] handlers whose events already
+#' happened do not fire again; [reactive()] expressions and outputs recompute.
+#' What the user did while the page was disconnected (clicks, typing, slider
+#' moves) arrives after the restored state as ordinary input and is handled
+#' once.
 #'
 #' `enableResume()` turns resume on for an app and configures it;
 #' `enableResume(FALSE)` turns it off. Call it at the top level of `app.R`
@@ -31,13 +32,17 @@ NULL
 #'   that is still open.
 #' * **An unhandled error in an observer ends the session**, and its saved
 #'   state is deleted. So does `session$close()`. The page is not retried.
-#' * **Saved state that no longer fits ends the session.** If, once the
-#'   server function has run, a labelled source has no saved value (and was
-#'   not left out with [excludeFromResume()]) or two sources share a label
-#'   they did not share when the state was saved, the session ends as on an
-#'   unhandled error and reloading the page starts fresh. Without
-#'   `appVersion`, a change to the app's R files makes sessions resume from
-#'   their inputs only instead, before anything runs.
+#' * **Saved state that no longer fits is dropped.** If, once the server
+#'   function has run, a labelled source has no saved value (and was not
+#'   left out with [excludeFromResume()]) or two sources share a label they
+#'   did not share when the state was saved, the session closes and the page
+#'   reconnects, resuming from its inputs only. The server function
+#'   runs again, as it would on a reload. Without `appVersion`, a change to
+#'   the app's R files makes sessions resume from their inputs only instead,
+#'   before anything runs. The browser then shows "Reconnected, but your
+#'   previous work could not be restored.", as it does whenever a page that
+#'   had saved state resumes from its inputs only; call `event.preventDefault()`
+#'   in a `shiny:resumed` handler to suppress it.
 #' * Structure an `observeEvent()` handler created after startup (an output,
 #'   a module server, an observer) does not come back on its own, because
 #'   that handler does not run again. Rebuild it in `session$onResume()`;
@@ -70,8 +75,12 @@ NULL
 #' `maxNodeSize`, or two sources sharing a label when the state is saved
 #' block saved state for the whole session: it is restored all or nothing,
 #' so the session resumes from its inputs only and the log says why.
-#' `session$resumeReport()` lists every value and input with the reason it
-#' would not restore.
+#' `session$userData` is saved best-effort instead: an entry that cannot be
+#' saved is left out and reported, and the rest comes back. Sources are all or
+#' nothing because restoring some and not others can leave the app in a state
+#' it was never designed for.
+#' `session$resumeReport()` lists every value with the reason it would not
+#' restore.
 #'
 #' Values that commonly block resume because they carry an environment or a
 #' function: model fits and formulas created inside a function, ggplot
@@ -136,13 +145,21 @@ NULL
 #'    rebuild in `session$onResume()`, as above. For a handler that builds
 #'    one output from inputs, prefer [eventReactive()]:
 #'    `n <- eventReactive(input$go, input$n)` with
-#'    `output$plot <- renderPlot(make_plot(n()))` needs nothing on resume.
+#'    `output$plot <- renderPlot(make_plot(n()))` needs nothing on resume. It
+#'    recomputes from the current inputs; when the committed value matters
+#'    (the `n` the user clicked Go with, not where the slider is now), store
+#'    it in a `reactiveVal()` from `observeEvent()`.
 #' 4. **Accumulate into a reactive value from `observeEvent()`, not a plain
 #'    `observe()`.** A plain observer has no event to hold back, so it runs
 #'    on resume and applies its change again:
 #'    `observe({ input$plus; isolate(count(count() + 1)) })` shows 4 after
 #'    three clicks and a resume; `observeEvent(input$plus, count(count() + 1))`
 #'    shows 3.
+#'    The same goes for an observer used as a handler:
+#'    `observe({ req(input$go); send() })` runs on resume and sends again,
+#'    because a button's count comes back non-zero; write
+#'    `observeEvent(input$go, send())`. In development mode Shiny names such
+#'    observers.
 #'
 #' On resume, inputs the previous session already had are restored, never
 #' replayed: no handler fires for them. Changes made while the page was
@@ -156,8 +173,7 @@ NULL
 #' event is harmless, rather than relying on exactly-once delivery.
 #'
 #' Also: [bindCache()] with a persistent cache keeps expensive reactive
-#' expressions cheap after a restart; [eventReactive()] recomputes with the
-#' current inputs; `observeEvent(once = TRUE)` may fire once more after a
+#' expressions cheap after a restart; `observeEvent(once = TRUE)` may fire once more after a
 #' resume; process-scoped values (temp paths, process ids) serialize fine
 #' and are wrong after a restart; an unconditional top-level
 #' `session$userData$x <- 0` overwrites the saved value, so guard it with
@@ -170,41 +186,42 @@ NULL
 #'
 #' @section What the log says:
 #' Each resume writes one line to standard error: `Resumed: restored N
-#' values and M inputs; K event handlers held back`, or `Resumed from
-#' inputs only: <cause>`, plus `Outputs on the page with no definition after
+#' values; K event handlers held back`, or `Resumed from inputs only:
+#' <cause>`, plus `Outputs on the page with no definition after
 #' resume: ...` when rule 3 is broken. A resumed session also logs `Saved
 #' values not restored because nothing recreated them: ...` when saved values
 #' had no source to go to by the end of the first flush (rule 3), and a
 #' session whose saved state does not fit logs `Resume failed after the
-#' server function ran: ...` before it ends.
+#' server function ran: ... The session restarted from inputs only.`
 #'
 #' @section What is saved, and where:
 #' With resume on, a record of the session is written shortly after each
 #' change and when the connection closes. It holds every labelled
 #' `reactiveVal()` and `reactiveValues()`, `session$userData` (minus
-#' `userDataExclude`), the client data, the current input values and copies
-#' of uploaded files. Three things are never written: `passwordInput()`
-#' values, inputs named in `session$setBookmarkExclude()`, and values marked
-#' with [excludeFromResume()]. Excluded inputs still come back after a
-#' reconnect, from the browser's own copy. A labelled reactive that holds a
-#' copy of an excluded input is still saved; exclude it with
-#' [excludeFromResume()]. Free-text inputs can hold personal data or pasted
-#' secrets; exclude them the same way.
+#' `userDataExclude`) and copies of uploaded files. Other input values are
+#' not saved: after a reconnect they come from the browser, which kept them.
+#' Values marked with [excludeFromResume()] are never written.
 #'
 #' Records live in the first of these that is set: the `SHINY_RESUME_DIR`
 #' environment variable (an operator's or hosting platform's explicit
 #' choice); on Posit Connect, a `shiny-resume` folder inside the content's
 #' persistent data directory (`CONNECT_CONTENT_DATA_DIR`, set when
 #' persistent data directories are enabled); otherwise under
-#' `tools::R_user_dir("shiny", "cache")`. Never in the app directory. The
-#' directory and each record are made readable only by the owner. A record is keyed by a 128-bit random token and the app's path,
-#' kept for 24 hours, and deleted when the page is closed, when the session
-#' ends for good, or when a resume reads it. Records are capped at 1 GiB and
-#' 1000 in all; copies of uploaded files are not counted towards the 1 GiB
-#' and are deleted with their record. Nothing is written unless the app
-#' called `enableResume()` or the platform set `SHINY_RESUME`. On Windows the
-#' token comes from the `openssl` package when it is installed and from R's
-#' random number generator otherwise.
+#' `tools::R_user_dir("shiny", "cache")`. Never in the app directory. Each
+#' app's records go in their own subdirectory, named by a hash of the app
+#' id: the `SHINY_RESUME_APP_ID` environment variable when set, else
+#' `CONNECT_CONTENT_GUID` on Posit Connect (unlike the bundle directory, it
+#' stays the same across deploys), else the app's directory. The directory
+#' and each record are made readable only by the owner. A record is keyed
+#' by a 128-bit random token and the app id, kept for 24 hours (a process
+#' prunes every app's expired records when it first opens the store), and
+#' deleted when the page is closed, when the session ends for good, or when
+#' a resume reads it. Each app's records are capped at 1 GiB and 1000 in all; copies
+#' of uploaded files are not counted towards the 1 GiB and are deleted with
+#' their record. Nothing is written unless the app called `enableResume()`
+#' or the platform set `SHINY_RESUME`. On Windows the token comes from the
+#' `openssl` package when it is installed and from R's random number
+#' generator otherwise.
 #'
 #' A store is only as shared as its directory. On Connect, the persistent
 #' data directory survives worker restarts and, on shared storage, resumes
@@ -218,10 +235,10 @@ NULL
 #'   off, overriding the `SHINY_RESUME` environment variable. With `FALSE`
 #'   the other arguments are ignored.
 #' @param appVersion `NULL`, or a string or number recorded with the saved
-#'   state. With `NULL`, a hash stands in: the app's R files (the ones Shiny
-#'   loads: `app.R`, `ui.R`, `server.R`, `global.R` and the `R/` folder) and,
-#'   when the server function comes from an installed package, that package's
-#'   version. A deploy that changes any of them makes sessions resume from
+#'   state. With `NULL`, a hash stands in: every `.R` file at the top
+#'   level of the app directory and in its `R/` folder (so `app.R`, `ui.R`,
+#'   `server.R` and `global.R` among them) and, when the server function
+#'   comes from an installed package, that package's version. A deploy that changes any of them makes sessions resume from
 #'   their inputs only. Set `appVersion` when the code lives elsewhere (a
 #'   package whose version does not change with every deploy, a framework
 #'   that keeps code in another folder), or to keep saved state across a
@@ -302,13 +319,12 @@ enableResume <- function(enabled = TRUE, appVersion = NULL, maxSize = 50e6, maxN
 #' * is transient UI state that should start fresh after a reconnect;
 #' * is over `maxNodeSize` and cheap to recompute.
 #'
-#' Call it anywhere, including inside the server function and a module. It
-#' can wrap the constructor or mark an object already held. While a page
-#' resumes, marking a source restores its initial value, provided the app has
-#' not yet read or written it; if it has, that is an error that ends the
-#' session, because what the app did with the restored value cannot be undone.
-#' Wrapping the constructor is always safe. Outside a resume, marking only
-#' keeps the value out of later saves. With resume off it does nothing.
+#' Call it anywhere, including inside the server function and a module.
+#' Wrap the constructor, or call it before the app reads the value; during a
+#' resume (the server function, `session$onResume()` callbacks and the first
+#' flush) the source goes back to its initial value and what depends on it
+#' recomputes. After a resume, marking only keeps the value out of later
+#' saves. With resume off it does nothing.
 #'
 #' @param x A [reactiveVal()], a [reactiveValues()] object or an
 #'   [ExtendedTask].
@@ -393,29 +409,15 @@ resume_check_names <- function(value, arg) {
 }
 
 # A node no registry tracks is never recorded, so there is nothing to mark.
+# During a resume a source whose saved value was applied goes back to its
+# constructor value.
 snapshot_mark_skipped <- function(node, reason = "excludeFromResume()") {
   state <- node$.snapshot
   if (is.null(state)) return(invisible())
-  if (isTRUE(state$watch)) state$registry$excludeRestored(state)
   state$skip <- TRUE
   state$skipReason <- reason
+  if (state$registry$restoring()) state$registry$excludeRestored(state)
   invisible()
-}
-
-# Called from a tracked source's read and write paths while its restored
-# value is watched.
-snapshot_note_use <- function(state) {
-  if (!isTRUE(.globals$snapshotUntracked)) state$used <- TRUE
-  invisible()
-}
-
-# Evaluates `expr` without counting its reads and writes of restored sources
-# as the app's use: for Shiny's own bookkeeping inside a constructor.
-snapshot_untracked <- function(expr) {
-  old <- .globals$snapshotUntracked
-  .globals$snapshotUntracked <- TRUE
-  on.exit(.globals$snapshotUntracked <- old)
-  expr
 }
 
 # Evaluates `expr`, whose reactiveVal() and reactiveValues() calls create

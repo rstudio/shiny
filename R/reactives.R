@@ -160,7 +160,6 @@ ReactiveVal <- R6Class(
     },
     get = function() {
       if (private$.destroyed) stop(destroyedReactiveError(private$label))
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       private$dependents$register()
 
       if (private$frozen)
@@ -170,7 +169,6 @@ ReactiveVal <- R6Class(
     },
     set = function(value) {
       if (private$.destroyed) stop(destroyedReactiveError(private$label))
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       if (identical(private$value, value)) {
         return(invisible(FALSE))
       }
@@ -250,8 +248,10 @@ ReactiveVal <- R6Class(
 #'
 #' @param value An optional initial value.
 #' @param label An optional label, for debugging purposes (see
-#'   [reactlog()]). If missing, a label will be automatically
-#'   created.
+#'   [reactlog()]). It is also the value's identity for [enableResume()]:
+#'   two sources sharing an explicit label in one module namespace keep the
+#'   session's state from being saved, so it resumes from its inputs only. If
+#'   missing, a label will be automatically created.
 #'
 #' @return A function. Call the function with no arguments to (reactively) read
 #'   the value; call the function with a single argument to set the value.
@@ -491,7 +491,6 @@ ReactiveValues <- R6Class(
 
     get = function(key) {
       if (.destroyed) stop(destroyedReactiveError(.label))
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       # get value right away to use for logging
       keyValue <- .values$get(key)
 
@@ -516,7 +515,6 @@ ReactiveValues <- R6Class(
 
     set = function(key, value, force = FALSE) {
       if (.destroyed) stop(destroyedReactiveError(.label))
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       # if key exists
       #   if it is the same value, return
       #
@@ -618,7 +616,6 @@ ReactiveValues <- R6Class(
     },
 
     names = function() {
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       if (!isTRUE(.hasRetrieved$names)) {
         domain <- getDefaultReactiveDomain()
         rLog$defineNames(.reactId, .nameOrder, .label, domain)
@@ -673,7 +670,6 @@ ReactiveValues <- R6Class(
     },
 
     toList = function(all.names=FALSE) {
-      if (!is.null(.snapshot) && .snapshot$watch) snapshot_note_use(.snapshot)
       listValue <- .values$mget(.nameOrder)
       if (!all.names) {
         listValue <- listValue[!grepl("^\\.", base::names(listValue))]

@@ -29,8 +29,10 @@ import { peekAllowReconnect, ReconnectControl } from "./reconnectControl";
 import { ReconnectDelay } from "./reconnectDelay";
 import {
   hideReconnectDialog,
+  hideResumeLostNotice,
   showReconnectDialog,
   showResumeEndedDialog,
+  showResumeLostNotice,
 } from "./reconnectDialog";
 import { peekAnswered, ReconnectState } from "./reconnectState";
 import type { HtmlDep } from "./render";
@@ -948,12 +950,16 @@ class ShinyApp {
 
     addMessageHandler("resumed", (message: "snapshot" | "inputs") => {
       this.reconnectDelay.reset();
-      this.reconnectState.onResumed();
-      $(document).trigger({
-        type: "shiny:resumed",
-        // @ts-expect-error; Can not remove info on a established, malformed Event object
-        resumed: message,
-      });
+      const lost = this.reconnectState.onResumed(message);
+      // The notice has no timeout, so one from an earlier reconnect would
+      // otherwise outlast a later one that restored.
+      if (message === "snapshot") hideResumeLostNotice();
+      const evt = $.Event("shiny:resumed", { resumed: message });
+      $(document).trigger(evt);
+      if (lost && !evt.isDefaultPrevented()) {
+        /* eslint-disable-next-line @typescript-eslint/no-floating-promises */
+        showResumeLostNotice();
+      }
     });
 
     addMessageHandler("busy", (message: "busy" | "idle") => {

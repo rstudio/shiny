@@ -3,18 +3,15 @@
 NULL
 
 # Splits a resume message's raw `inputs` (before input handlers) into the
-# live-input set. `fileInputs` remembers which inputs are fileInput()s: the
-# browser cannot re-send a file, so their NULL live value must not overwrite
-# a restored upload.
+# live-input set.
 snapshot_live_inputs <- function(rawInputs) {
   rawInputs <- if (is.list(rawInputs)) rawInputs else list()
   nms <- names(rawInputs) %||% character(0)
   isClientData <- grepl("^\\.clientdata_", nms)
-  fileInputs <- sub(":shiny\\.file$", "", nms[grepl(":shiny\\.file$", nms)])
   inputs <- rawInputs[!isClientData]
   clientData <- rawInputs[isClientData]
   names(clientData) <- sub("^\\.clientdata_", "", names(clientData))
-  list(inputs = inputs, clientData = clientData, fileInputs = fileInputs)
+  list(inputs = inputs, clientData = clientData)
 }
 
 # Applies the registered input handlers to the live inputs (strips the
@@ -29,6 +26,23 @@ snapshot_apply_handlers <- function(live, session) {
 snapshot_undefined_outputs <- function(clientData, defined) {
   nms <- grep("^output_.*_hidden$", names(clientData) %||% character(0), value = TRUE)
   setdiff(sub("^output_(.*)_hidden$", "\\1", nms), defined)
+}
+
+# Labels of the observers that depend on an action button in `input` (a
+# ReactiveValues impl), except the observers (reactIds) in `exclude`.
+snapshot_action_observers <- function(input, exclude) {
+  labels <- character(0)
+  for (key in input$.nameOrder) {
+    if (!inherits(input$.values$get(key), "shinyActionButtonValue")) next
+    deps <- input$.dependents$get(key)
+    if (is.null(deps)) next
+    for (ctx in deps$.dependents$values()) {
+      if (rlang::is_weakref(ctx)) ctx <- rlang::wref_key(ctx)
+      if (is.null(ctx) || !identical(ctx$.reactType, "observer") || ctx$.reactId %in% exclude) next
+      labels <- c(labels, ctx$.label)
+    }
+  }
+  unique(labels)
 }
 
 # A RestoreContext that answers restoreInput() but never wakes bookmarking:
@@ -89,8 +103,8 @@ snapshot_resume_log <- function(outcome, undefined = character(0)) {
   lines <- if (identical(outcome$resumed, "inputs")) {
     sprintf("Resumed from inputs only: %s", outcome$cause %||% "no saved state")
   } else {
-    sprintf("Resumed: restored %d values and %d inputs; %d event handlers held back",
-            outcome$values, outcome$inputs, length(outcome$skipped))
+    sprintf("Resumed: restored %d values; %d event handlers held back",
+            outcome$values, length(outcome$skipped))
   }
   if (length(outcome$unclaimed)) {
     lines <- c(lines, sprintf("Saved values not restored because nothing recreated them: %s",
@@ -129,19 +143,18 @@ snapshot_shape_problem <- function(record) {
   if (!is.list(record)) return("not a list")
   if (!is.list(record$identity)) return("no identity block")
   if (!is.logical(record$complete) || length(record$complete) != 1) return("`complete` is not a flag")
-  for (field in c("inputs", "clientData", "sources", "userData", "blocked")) {
+  for (field in c("sources", "userData", "blocked", "fileInputs")) {
     value <- record[[field]]
     if (!is.null(value) && !is.list(value)) return(sprintf("`%s` is not a list", field))
   }
   for (id in names(record$sources)) {
     if (!is.raw(record$sources[[id]]$bytes)) return(sprintf("source `%s` has no bytes", id))
   }
-  fileInputs <- record$fileInputs
-  if (!is.null(fileInputs) && !is.character(fileInputs)) return("`fileInputs` is not character")
   if (!is.null(record$omitted) && !is.character(record$omitted)) return("`omitted` is not character")
-  for (name in fileInputs) {
-    value <- record$inputs[[name]]
-    if (!is.null(value) && !is.list(value)) return(sprintf("file input `%s` is not a list", name))
+  fi <- names(record$fileInputs)
+  if (length(record$fileInputs) && (is.null(fi) || anyNA(fi) || !all(nzchar(fi)))) return("`fileInputs` has unnamed entries")
+  for (name in fi) {
+    if (!is.list(record$fileInputs[[name]])) return(sprintf("file input `%s` is not a list", name))
   }
   ud <- names(record$userData)
   if (length(record$userData) && (is.null(ud) || anyNA(ud) || !all(nzchar(ud)))) return("`userData` has unnamed entries")

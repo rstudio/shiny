@@ -10,8 +10,10 @@ reactiveVal(value = NULL, label = NULL)
 \item{value}{An optional initial value.}
 
 \item{label}{An optional label, for debugging purposes (see
-\code{\link[=reactlog]{reactlog()}}). If missing, a label will be automatically
-created.}
+\code{\link[=reactlog]{reactlog()}}). It is also the value's identity for \code{\link[=enableResume]{enableResume()}}:
+two sources sharing an explicit label in one module namespace keep the
+session's state from being saved, so it resumes from its inputs only. If
+missing, a label will be automatically created.}
 }
 \value{
 A function. Call the function with no arguments to (reactively) read

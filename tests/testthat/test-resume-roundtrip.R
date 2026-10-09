@@ -77,7 +77,7 @@ test_that("a closure-assigning handler is held back; ignoreInit = TRUE handles t
   expect_null(rt$outcome$reran)
 })
 
-test_that("a source without a saved value ends the resume: no rollback, an error naming it", {
+test_that("a source without a saved value fails the resume after the server function: no rollback, an error naming it", {
   v1 <- function(input, output, session) {
     count <- reactiveVal(0)
     observeEvent(input$plus, count(count() + 1))
@@ -96,12 +96,12 @@ test_that("a source without a saved value ends the resume: no rollback, an error
   srv <- capture_env(v2)
   expect_message(
     expect_error(
-      s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+      s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list()),
         function() withMockContext(s2, srv(s2$input, s2$output, s2))),
       "Saved state does not fit the app: \\|reactiveVal\\|added \\(no saved value\\)",
       class = "shiny_resume_failed"
     ),
-    "^Resume failed after the server function ran: \\|reactiveVal\\|added \\(no saved value\\)\\. The session ended"
+    "^Resume failed after the server function ran: \\|reactiveVal\\|added \\(no saved value\\)\\. The session restarted from inputs only\\.\n$"
   )
   expect_equal(isolate(s2$env$count()), 3)              # no rollback
   expect_identical(s2$userData$kept, "from record")    # no userData rollback either
@@ -124,7 +124,7 @@ test_that("two sources sharing a label during the server function end the resume
   srv <- capture_env(twins)
   expect_message(
     expect_error(
-      s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+      s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list()),
         function() withMockContext(s2, srv(s2$input, s2$output, s2))),
       "duplicate label", class = "shiny_resume_failed"
     ),
@@ -140,7 +140,7 @@ resume_from <- function(v1, v2, drive = function(s) NULL) {
   rec <- snapshot_decode_sources(first$.snapshotRegistry$snapshot()); rec$identity <- snapshot_identity(first)
   s2 <- MockShinySession$new()
   srv <- capture_env(v2)
-  s2$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+  s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list()),
     function() withMockContext(s2, srv(s2$input, s2$output, s2)))
   s2
 }
@@ -158,7 +158,7 @@ test_that("excludeFromResume() around the constructor shows the constructor valu
   expect_false("|reactiveVal|count" %in% names(s2$.snapshotRegistry$snapshot()$sources))
 })
 
-test_that("marking an existing source before its first use reverts it to the constructor value", {
+test_that("marking an existing source during a resume reverts it to the constructor value", {
   s2 <- resume_from(saved_ten, function(input, output, session) {
     count <- reactiveVal(0, label = "count")
     excludeFromResume(count)
@@ -168,68 +168,58 @@ test_that("marking an existing source before its first use reverts it to the con
   expect_equal(isolate(s2$env$count()), 0)
 })
 
-test_that("marking a source after the app read its restored value ends the resume", {
-  expect_error(
-    resume_from(saved_ten, function(input, output, session) {
-      count <- reactiveVal(0, label = "count")
-      seen <- isolate(count())
-      excludeFromResume(count)
-    }),
-    "excludeFromResume() was called on `count` after the app used its restored value",
-    fixed = TRUE, class = "shiny_resume_exclude_late"
-  )
+test_that("marking a source after the app read its restored value still reverts it", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    seen <- isolate(count())
+    excludeFromResume(count)
+  })
+  expect_equal(s2$env$seen, 10)
+  expect_equal(isolate(s2$env$count()), 0)
 })
 
-test_that("marking a source after the app wrote its restored value back ends the resume", {
-  expect_error(
-    resume_from(saved_ten, function(input, output, session) {
-      count <- reactiveVal(0, label = "count")
-      count(10)
-      excludeFromResume(count)
-    }),
-    class = "shiny_resume_exclude_late"
-  )
+test_that("marking a source after the app wrote its restored value back still reverts it", {
+  s2 <- resume_from(saved_ten, function(input, output, session) {
+    count <- reactiveVal(0, label = "count")
+    count(10)
+    excludeFromResume(count)
+  })
+  expect_equal(isolate(s2$env$count()), 0)
   v1 <- function(input, output, session) { rv <- reactiveValues(a = 10, .label = "rv") }
-  expect_error(
-    resume_from(v1, function(input, output, session) {
-      rv <- reactiveValues(a = 0, .label = "rv")
-      rv$a <- 10
-      excludeFromResume(rv)
-    }),
-    class = "shiny_resume_exclude_late"
-  )
+  s3 <- resume_from(v1, function(input, output, session) {
+    rv <- reactiveValues(a = 0, .label = "rv")
+    rv$a <- 10
+    excludeFromResume(rv)
+  })
+  expect_equal(isolate(s3$env$rv$a), 0)
 })
 
-test_that("marking a reactiveValues after reading its names ends the resume", {
+test_that("marking a reactiveValues during a resume reverts it, whether or not its names were read", {
   v1 <- function(input, output, session) { rv <- reactiveValues(a = 10, .label = "rv") }
-  expect_error(
-    resume_from(v1, function(input, output, session) {
-      rv <- reactiveValues(a = 0, .label = "rv")
-      isolate(names(rv))
-      excludeFromResume(rv)
-    }),
-    class = "shiny_resume_exclude_late"
-  )
   s2 <- resume_from(v1, function(input, output, session) {
     rv <- reactiveValues(a = 0, .label = "rv")
+    isolate(names(rv))
     excludeFromResume(rv)
   })
   expect_equal(isolate(s2$env$rv$a), 0)
+  s3 <- resume_from(v1, function(input, output, session) {
+    rv <- reactiveValues(a = 0, .label = "rv")
+    excludeFromResume(rv)
+  })
+  expect_equal(isolate(s3$env$rv$a), 0)
 })
 
-test_that("a source read by one first-flush observer and excluded by another ends the session", {
+test_that("a source excluded by a first-flush observer reverts, and its readers recompute", {
+  seen <- numeric(0)
   s2 <- resume_from(saved_ten, function(input, output, session) {
     count <- reactiveVal(0, label = "count")
-    observe(count(), priority = 10)
+    observe(seen <<- c(seen, count()), priority = 10)
     observe(excludeFromResume(count), priority = 0)
   })
-  # A mock session does not re-raise observer errors: it closes the session
-  # and calls onUnhandledError(), as a real session ends for good.
-  seen <- NULL
-  s2$onUnhandledError(function(e) seen <<- e)
-  suppressWarnings(suppressMessages(s2$flushReact()))  # printError()'s report
-  expect_s3_class(seen, "shiny_resume_exclude_late")
-  expect_true(s2$isClosed())
+  s2$flushReact()
+  expect_false(s2$isClosed())
+  expect_equal(isolate(s2$env$count()), 0)
+  expect_identical(seen, c(10, 0))
 })
 
 test_that("after the resume finished, marking keeps the current value and omits it from later records", {
@@ -276,7 +266,7 @@ test_that("a source excluded in session$onResume() does not end the next resume"
   expect_identical(rec$omitted, "|reactiveVal|x")
   s3 <- MockShinySession$new()
   srv <- capture_env(server)
-  outcome <- s3$.snapshotRegistry$resume(rec, list(inputs = rec$inputs, clientData = list(), fileInputs = character(0)),
+  outcome <- s3$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list()),
     function() withMockContext(s3, srv(s3$input, s3$output, s3)))
   expect_identical(outcome$resumed, "snapshot")
   expect_equal(isolate(s3$env$x()), 0)
@@ -405,7 +395,7 @@ test_that("an excluded userData name in an older record is not restored; others 
   local_enable_resume(userDataExclude = "token")
   s2 <- MockShinySession$new()
   seen <- NULL
-  s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list(), fileInputs = character(0)),
+  s2$.snapshotRegistry$resume(rec, list(inputs = list(), clientData = list()),
     function() seen <<- exists("token", envir = s2$userData, inherits = FALSE))
   expect_false(seen)                                    # absent while the server function runs
   expect_identical(s2$userData$note, "draft")

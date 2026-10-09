@@ -126,13 +126,15 @@ workerId <- local({
 #'   `reactiveVal()` and `reactiveValues()` start from their initial values.
 #'   A session the server ends (`session$close()`, an unhandled error) is
 #'   not retried. If `value` is `FALSE` (the default), the client
-#'   does not retry. `"force"` behaves exactly like `TRUE`; earlier versions
-#'   needed it to retry outside Shiny Server and Posit Connect.
+#'   does not retry. `"force"` behaves like `TRUE` but keeps retrying even
+#'   when the hosting platform's connection layer says the session is over.
 #' }
 #' \item{close()}{
 #'   Ends the session for good: the browser is told not to reconnect, the
 #'   session's saved state (see [enableResume()]) is deleted, and the
 #'   connection closes. An unhandled error in an observer does the same.
+#'   Apps that used `close()` behind Shiny Server as a way to restart the
+#'   session should call `reload()` instead.
 #' }
 #' \item{clientData}{
 #'   A [reactiveValues()] object that contains information about the client.
@@ -1716,6 +1718,17 @@ ShinySession <- R6Class(
     # would find an empty one and fail verify.
     .serverStarted = function() {
       private$serverStarted <- TRUE
+      invisible()
+    },
+
+    # The server function's namespace (when it comes from a package) and
+    # source file feed the resume code hash (S8).
+    .noteServerFunction = function(fn) {
+      reg <- self$.snapshotRegistry
+      if (is.null(reg) || !is.function(fn)) return(invisible())
+      env <- topenv(environment(fn) %||% globalenv())
+      package <- if (isNamespace(env)) unname(getNamespaceName(env)) else NULL
+      reg$noteServerFunction(package, utils::getSrcFilename(fn, full.names = TRUE))
       invisible()
     },
 

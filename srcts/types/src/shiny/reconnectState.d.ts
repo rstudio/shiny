@@ -25,9 +25,9 @@ declare class ReconnectState {
     onResumed(): void;
     onAnswered(): void;
     onSocketClosed(hadOpened: boolean, inputs: InputValues): void;
+    endedUnanswered(retriesStopped: boolean): boolean;
     beginReconnect(): void;
-    onReconnected(): void;
-    firstMessage(current: InputValues): FirstMessage;
+    firstMessage(initial: InputValues, current: InputValues): FirstMessage;
 }
-export { ReconnectState };
-export type { FirstMessage, InputValues as ReconnectInputValues };
+declare function peekAnswered(data: unknown): boolean;
+export { ReconnectState, peekAnswered };

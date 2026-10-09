@@ -1,7 +1,13 @@
-# Points the process store at a fresh temp cache dir for the calling test.
+# Points the process store at a fresh temp cache dir for the calling test,
+# shielded from any platform directory variables the environment may set.
 local_snapshot_store_dir <- function(envir = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = envir)
-  withr::local_envvar(R_USER_CACHE_DIR = dir, .local_envir = envir)
+  withr::local_envvar(
+    R_USER_CACHE_DIR = dir,
+    SHINY_RESUME_DIR = NA,
+    CONNECT_CONTENT_DATA_DIR = NA,
+    .local_envir = envir
+  )
   snapshot_store_reset()
   withr::defer(snapshot_store_reset(), envir = envir)
   dir
@@ -24,6 +30,17 @@ local_app_dir <- function(envir = parent.frame()) {
   shinyOptions(appDir = dir)
   withr::defer(shinyOptions(appDir = old), envir = envir)
   dir
+}
+
+# Clears a leaked app directory (runApp() in an earlier test file leaves one in
+# the global options). A session made by createAppHandlers() reads the app's
+# options, not the global ones, so there the app path falls back to getwd();
+# the test must write its records under that same path.
+local_no_app_dir <- function(envir = parent.frame()) {
+  old <- getShinyOption("appDir")
+  shinyOptions(appDir = NULL)
+  withr::defer(shinyOptions(appDir = old), envir = envir)
+  invisible()
 }
 
 file_mode <- function(path) as.character(file.info(path)$mode)
@@ -242,6 +259,12 @@ live_close <- function(live) {
   live$session$wsClosed()
   live$ws$sent()[[1]]$config$resumeToken
 }
+
+# The code hash includes the package of the server function's environment.
+# Under devtools::test a function defined in a test reports "shiny", while
+# counter_app() from this file reports none; routing a test's `app` through
+# here keeps the writer's and the resumer's hashes equal, as in a real app.
+helper_defined <- function(app) function(input, output, session) app(input, output, session)
 
 counter_app <- function(spy) { force(spy); function(input, output, session) {
   count <- reactiveVal(0)

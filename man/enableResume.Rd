@@ -19,11 +19,16 @@ off, overriding the \code{SHINY_RESUME} environment variable. With \code{FALSE}
 the other arguments are ignored.}
 
 \item{appVersion}{\code{NULL}, or a string or number recorded with the saved
-state. With \code{NULL}, a hash of the app's R files (in the app directory
-and its \verb{R/} folder) stands in, so a deploy that changes them makes
-sessions resume from their inputs only. Set it when the app's code lives
-elsewhere (a package), or to keep saved state across a deploy whose code
-changes do not change what the state means; change it when they do.}
+state. With \code{NULL}, a hash stands in: the app's R files (the ones Shiny
+loads: \code{app.R}, \code{ui.R}, \code{server.R}, \code{global.R} and the \verb{R/} folder) and,
+when the server function comes from an installed package, that package's
+version. A deploy that changes any of them makes sessions resume from
+their inputs only. Set \code{appVersion} when the code lives elsewhere (a
+package whose version does not change with every deploy, a framework
+that keeps code in another folder), or to keep saved state across a
+deploy whose changes do not change what the state means; change it when
+they do. In devmode, Shiny says so when the server function is defined
+in a file the hash does not cover.}
 
 \item{maxSize}{Bytes; the total size of a session's saved state. Over it,
 the largest values block resume until the rest fit.}
@@ -229,19 +234,37 @@ had no source to go to by the end of the first flush (rule 3), and a
 session whose saved state does not fit logs \verb{Resume failed after the server function ran: ...} before it ends.
 }
 
-\section{Where saved state lives}{
+\section{What is saved, and where}{
 
-In the hosting platform's bookmark storage when it provides one, otherwise
-under \code{tools::R_user_dir("shiny", "cache")}; never in the app directory.
-Records are readable only by the owner, keyed by a 128-bit random token
-and the app's path, kept for 24 hours, deleted when the page is closed or
-the session ends for good, and the directory as a whole is capped at
-1 GiB and 1000 records. On Windows the token comes from the \code{openssl}
-package when it is installed and from R's random number generator
-otherwise. Whether a hosting platform's directory survives a restart of
-the R process is up to the platform and has not yet been verified for
-Posit's hosted products; a container without a persistent volume resumes
-from inputs only after it restarts.
+With resume on, a record of the session is written shortly after each
+change and when the connection closes. It holds every labelled
+\code{reactiveVal()} and \code{reactiveValues()}, \code{session$userData} (minus
+\code{userDataExclude}), the client data, the current input values and copies
+of uploaded files. Three things are never written: \code{passwordInput()}
+values, inputs named in \code{session$setBookmarkExclude()}, and values marked
+with \code{\link[=excludeFromResume]{excludeFromResume()}}. Excluded inputs still come back after a
+reconnect, from the browser's own copy. A labelled reactive that holds a
+copy of an excluded input is still saved; exclude it with
+\code{\link[=excludeFromResume]{excludeFromResume()}}. Free-text inputs can hold personal data or pasted
+secrets; exclude them the same way.
+
+Records go to the hosting platform's bookmark storage when it provides one,
+otherwise under \code{tools::R_user_dir("shiny", "cache")}; never in the app
+directory. The directory and each record are made readable only by the
+owner. A record is keyed by a 128-bit random token and the app's path,
+kept for 24 hours, and deleted when the page is closed, when the session
+ends for good, or when a resume reads it. Records are capped at 1 GiB and
+1000 in all; copies of uploaded files are not counted towards the 1 GiB
+and are deleted with their record. Nothing is written unless the app
+called \code{enableResume()} or the platform set \code{SHINY_RESUME}. On Windows the
+token comes from the \code{openssl} package when it is installed and from R's
+random number generator otherwise.
+
+The fallback store is per machine. Behind a load balancer without sticky
+sessions a reconnect that lands on another machine resumes from inputs
+only, and a container without a persistent volume does the same after it
+restarts. Shiny already needs sticky sessions for its WebSocket, so this
+adds no new deployment requirement.
 }
 
 \examples{

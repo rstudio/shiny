@@ -330,6 +330,7 @@ test_that("an update during the first flush is not overwritten", {
 
 test_that("the whole resume branch runs through createAppHandlers()", {
   local_snapshot_store_dir()
+  local_no_app_dir()
   token <- closed_counter_session()
   spy <- new_spy("obs", "txt")
   handlers <- createAppHandlers(NULL, function() counter_app(spy))
@@ -451,6 +452,7 @@ test_that("a `dom` key from an older client is ignored", {
 
 test_that("with resume off, a `resume` with a token is answered as init without reading saved state", {
   local_snapshot_store_dir()
+  local_no_app_dir()
   token <- closed_counter_session()
   withr::local_envvar(SHINY_RESUME = "FALSE")
   local_mocked_bindings(snapshot_store = function() stop("the store must not be read"))
@@ -538,12 +540,13 @@ test_that("an inputs-only resume runs onResume() callbacks with restored = FALSE
 
 test_that("an error in an onResume() callback ends the session for good and `resumed` is not sent", {
   local_snapshot_store_dir()
+  local_no_app_dir()
   token <- closed_counter_session()
   app <- function(input, output, session) {
     counter_app(new_spy("obs", "txt"))(input, output, session)
     session$onResume(function(info) stop("rebuild failed"))
   }
-  handlers <- createAppHandlers(NULL, function() app)
+  handlers <- createAppHandlers(NULL, function() helper_defined(app))
   ws <- fake_httpuv_ws(); handlers$ws(ws)
   suppressWarnings(expect_error(
     ws$callbacks$message(FALSE, sprintf('{"method":"resume","data":{"token":"%s","inputs":{}}}', token)),
@@ -557,13 +560,14 @@ test_that("an error in an onResume() callback ends the session for good and `res
 
 test_that("a server function that errors on resume runs no onResume() callbacks and sends no `resumed`", {
   local_snapshot_store_dir()
+  local_no_app_dir()
   token <- closed_counter_session()
   ran <- FALSE
   app <- function(input, output, session) {
     session$onResume(function(info) ran <<- TRUE)
     stop("server boom")
   }
-  handlers <- createAppHandlers(NULL, function() app)
+  handlers <- createAppHandlers(NULL, function() helper_defined(app))
   ws <- fake_httpuv_ws(); handlers$ws(ws)
   suppressWarnings(expect_error(
     ws$callbacks$message(FALSE, sprintf('{"method":"resume","data":{"token":"%s","inputs":{}}}', token)),
@@ -575,6 +579,7 @@ test_that("a server function that errors on resume runs no onResume() callbacks 
 
 test_that("a source with no saved value ends the session for good after the server function, with nothing saved", {
   local_snapshot_store_dir()
+  local_no_app_dir()
   token <- closed_counter_session()
   ran <- FALSE
   app <- function(input, output, session) {
@@ -582,7 +587,7 @@ test_that("a source with no saved value ends the session for good after the serv
     added <- reactiveVal("new")
     session$onResume(function(info) ran <<- TRUE)
   }
-  handlers <- createAppHandlers(NULL, function() app)
+  handlers <- createAppHandlers(NULL, function() helper_defined(app))
   ws <- fake_httpuv_ws(); handlers$ws(ws)
   expect_message(
     suppressWarnings(expect_error(
@@ -643,7 +648,7 @@ test_that("a socket that opened and closed before any message leaves no record, 
   expect_identical(res$outcome, "inputs")
 })
 
-test_that("snapshot_preflight() names each cause without touching the session", {
+test_that("snapshot_preflight() names each cause, and on success returns the record, store and key", {
   local_snapshot_store_dir()
   s <- ShinySession$new(fake_ws()); local_cancel_writes(s)
   expect_equal(snapshot_preflight(list(), s)$cause, "no token")
@@ -655,4 +660,54 @@ test_that("snapshot_preflight() names each cause without touching the session", 
   expect_named(pre, c("ok", "record", "store", "key"))
   expect_equal(pre$record$sources[["|reactiveVal|count"]]$value, 3)
   expect_false(is.null(pre$store$read(pre$key)))
+})
+
+test_that("an input on the bookmark-exclude list is not saved and comes back from the client, modules included", {
+  local_snapshot_store_dir()
+  app <- function(input, output, session) {
+    session$setBookmarkExclude("secret")
+    moduleServer("m", function(input, output, session) session$setBookmarkExclude("key"))
+    output$n <- renderText(paste(input$secret, input$`m-key`, input$keep))
+  }
+  live <- live_session(app, outputs = "n", inputs = list(secret = "s3cret", `m-key` = "k", keep = "yes"))
+  report <- live$session$resumeReport()
+  expect_match(report$reason[report$label == "secret"], "setBookmarkExclude")
+  token <- live_close(live)
+  rec <- snapshot_store()$read(snapshot_record_key(token))
+  expect_false(is.null(rec))
+  expect_setequal(names(rec$inputs), "keep")
+  res <- suppressMessages(resume_real(app, list(token = token, inputs = list(secret = "s3cret", `m-key` = "k", keep = "yes"))))
+  expect_identical(res$outcome, "snapshot")
+  expect_identical(isolate(res$session$input$secret), "s3cret")
+  expect_identical(isolate(res$session$input$`m-key`), "k")
+})
+
+test_that("with URL bookmarking and resume both on, a reconnect resumes from the record and the bookmark observers fire", {
+  local_snapshot_store_dir()
+  shinyOptions(bookmarkStore = "url"); withr::defer(shinyOptions(bookmarkStore = NULL))
+  initCurrentAppState(NULL); withr::defer(clearCurrentAppState())
+  spy <- new_spy("obs", "txt", "restore", "bookmarked")
+  app <- function(input, output, session) {
+    count <- reactiveVal(0)
+    observeEvent(input$plus, { spy$obs <- spy$obs + 1; count(count() + 1) })
+    observe({ input$txt; spy$txt <- spy$txt + 1 })
+    session$onRestore(function(state) spy$restore <- spy$restore + 1)
+    session$onBookmarked(function(url) spy$bookmarked <- spy$bookmarked + 1)
+    output$n <- renderText(count())
+  }
+  live <- live_session(app, outputs = "n", inputs = list(`plus:shiny.action` = 0, txt = ""))
+  for (i in 1:2) live_set(live$session, `plus:shiny.action` = i)
+  live_set(live$session, txt = "typed")
+  token <- live_close(live)
+  res <- suppressMessages(resume_real(app,
+    list(token = token, inputs = list(`plus:shiny.action` = 2, txt = "typed",
+      .clientdata_url_protocol = "http:", .clientdata_url_hostname = "localhost",
+      .clientdata_url_port = "80", .clientdata_url_pathname = "/")),
+    before = function(s) s$createBookmarkObservers()))
+  expect_identical(res$outcome, "snapshot")
+  expect_identical(isolate(res$session$input$txt), "typed")
+  expect_equal(spy$restore, 0)
+  res$session$manageInputs(withReactiveDomain(res$session, applyInputHandlers(list(`._bookmark_` = 1L), res$session)))
+  flushReact()
+  expect_equal(spy$bookmarked, 1)
 })

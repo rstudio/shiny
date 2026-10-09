@@ -49,15 +49,18 @@ class ReconnectState {
     this.isAnswered = true;
   }
 
-  // `hadOpened`: the socket had opened, so `inputs` are what the server last
-  // had a chance to see. A failed attempt leaves the snapshot alone.
+  // `hadOpened`: the socket had opened, so it drained the queued `update`s
+  // right after `resume`, and any edits made since exist only in `inputs`:
+  // take the snapshot again. A failed attempt never opened and leaves it alone.
   onSocketClosed(hadOpened: boolean, inputs: InputValues): void {
     this.pendingToken = null;
-    // The first close of an opened socket in an outage fixes the snapshot;
-    // retries that opened and died again keep it. onReconnected() clears it.
-    if (hadOpened && (!this.isReconnecting || this.snapshot === null)) {
-      this.snapshot = { ...inputs };
-    }
+    if (hadOpened) this.snapshot = { ...inputs };
+  }
+
+  // The server ended the session this page asked to resume: retries were
+  // stopped (`retriesStopped`) before it answered.
+  endedUnanswered(retriesStopped: boolean): boolean {
+    return retriesStopped && this.isReconnecting && !this.isAnswered;
   }
 
   beginReconnect(): void {
@@ -65,14 +68,10 @@ class ReconnectState {
     this.isAnswered = false;
   }
 
-  // Called when a reconnect succeeded end to end, so the next drop takes a
-  // fresh snapshot.
-  onReconnected(): void {
-    this.snapshot = null;
-  }
-
-  firstMessage(current: InputValues): FirstMessage {
-    if (!this.isReconnecting) return { method: "init", data: current };
+  // `initial` is the input set copied when the attempt began; `current` is the
+  // live set, which also carries edits made while the attempt was connecting.
+  firstMessage(initial: InputValues, current: InputValues): FirstMessage {
+    if (!this.isReconnecting) return { method: "init", data: initial };
     const inputs = this.snapshot ?? { ...current };
     return {
       method: "resume",
@@ -85,5 +84,30 @@ class ReconnectState {
   }
 }
 
-export { ReconnectState };
-export type { FirstMessage, InputValues as ReconnectInputValues };
+// Whether a text message is the server's answer to a `resume`: a `resumed`, or
+// (from a server with resume off, which sends none) the first `values`. Read
+// as the message arrives, like `peekAllowReconnect()`: a socket that closes
+// while an earlier handler still holds the queue must not be taken for an
+// unanswered one.
+function peekAnswered(data: unknown): boolean {
+  if (
+    typeof data !== "string" ||
+    !(data.includes('"resumed"') || data.includes('"values"'))
+  ) {
+    return false;
+  }
+  let msg: unknown;
+  try {
+    msg = JSON.parse(data);
+  } catch {
+    return false;
+  }
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    (Object.prototype.hasOwnProperty.call(msg, "resumed") ||
+      Object.prototype.hasOwnProperty.call(msg, "values"))
+  );
+}
+
+export { ReconnectState, peekAnswered };

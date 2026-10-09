@@ -27,8 +27,12 @@ import { removeNotification, showNotification } from "./notifications";
 import type { ReconnectPermission } from "./reconnectControl";
 import { peekAllowReconnect, ReconnectControl } from "./reconnectControl";
 import { ReconnectDelay } from "./reconnectDelay";
-import { hideReconnectDialog, showReconnectDialog } from "./reconnectDialog";
-import { ReconnectState } from "./reconnectState";
+import {
+  hideReconnectDialog,
+  showReconnectDialog,
+  showResumeEndedDialog,
+} from "./reconnectDialog";
+import { peekAnswered, ReconnectState } from "./reconnectState";
 import type { HtmlDep } from "./render";
 import { renderContentAsync, renderHtmlAsync } from "./render";
 import { unloadOnPageHide } from "./resumeUnload";
@@ -302,7 +306,10 @@ class ShinyApp {
       // from the current inputs instead of the URL's bookmark. See srcts/PROTOCOL.md.
       socket.send(
         JSON.stringify(
-          this.reconnectState.firstMessage(this.$initialInput ?? {}),
+          this.reconnectState.firstMessage(
+            this.$initialInput ?? {},
+            this.$inputValues,
+          ),
         ),
       );
 
@@ -319,6 +326,13 @@ class ShinyApp {
       // while a slow handler holds the queue and the socket closes behind it.
       const allow = peekAllowReconnect(e.data);
       if (allow !== undefined) this.setAllowReconnect(allow);
+      if (
+        this.reconnectState.reconnecting &&
+        !this.reconnectState.answered &&
+        peekAnswered(e.data)
+      ) {
+        this.reconnectState.onAnswered();
+      }
       this.taskQueue.enqueue(async () => await this.dispatchMessage(e.data));
     };
     // Called when a successfully-opened websocket is closed, or when an
@@ -403,6 +417,18 @@ class ShinyApp {
       $(document.body).append('<div id="shiny-disconnected-overlay"></div>');
     }
     $("#shiny-disconnected-overlay").toggleClass("reloading", reloading);
+
+    // Decided here, not when the stop arrives: a stop sent during the server
+    // function of a reconnect that then succeeds must not leave this notice
+    // on a working session.
+    if (
+      this.reconnectState.endedUnanswered(
+        !this.reconnectControl.permitsManualRetry(),
+      )
+    ) {
+      /* eslint-disable-next-line @typescript-eslint/no-floating-promises */
+      showResumeEndedDialog();
+    }
 
     // srcts/PROTOCOL.md, "Client retry rule" and "Hosting shims": a shim's
     // explicit false is a veto; no shim means no opinion.
@@ -758,11 +784,6 @@ class ShinyApp {
     // * However, `_sendMessagesToHandlers()` will adjust the `this` context to the same _`this`_.
 
     addMessageHandler("values", async (message: { [key: string]: any }) => {
-      // A server with resume off sends no `resumed`; its first `values` is the answer.
-      if (this.reconnectState.reconnecting && !this.reconnectState.answered) {
-        this.reconnectState.onAnswered();
-        this.reconnectState.onReconnected();
-      }
       this.reconnectDelay.reset();
       this._updateProgress();
 
@@ -928,7 +949,6 @@ class ShinyApp {
     addMessageHandler("resumed", (message: "snapshot" | "inputs") => {
       this.reconnectDelay.reset();
       this.reconnectState.onResumed();
-      this.reconnectState.onReconnected();
       $(document).trigger({
         type: "shiny:resumed",
         // @ts-expect-error; Can not remove info on a established, malformed Event object

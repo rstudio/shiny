@@ -630,3 +630,29 @@ test_that("an old session in this process cannot recreate a record a newer sessi
   live$session$wsClosed()                               # the old socket's close arrives late
   expect_null(snapshot_store()$read(key))
 })
+
+test_that("a socket that opened and closed before any message leaves no record, so the retry resumes from inputs", {
+  local_snapshot_store_dir()
+  ws <- fake_ws()
+  s <- ShinySession$new(ws); local_cancel_writes(s)
+  tb <- ws$sent()[[1]]$config$resumeToken
+  s$wsClosed()
+  expect_null(snapshot_store()$read(snapshot_record_key(tb)))
+  app <- function(input, output, session) { count <- reactiveVal(0); output$n <- renderText(count()) }
+  expect_message(res <- resume_real(app, list(token = tb, inputs = list())), "from inputs only: no saved state")
+  expect_identical(res$outcome, "inputs")
+})
+
+test_that("snapshot_preflight() names each cause without touching the session", {
+  local_snapshot_store_dir()
+  s <- ShinySession$new(fake_ws()); local_cancel_writes(s)
+  expect_equal(snapshot_preflight(list(), s)$cause, "no token")
+  expect_equal(snapshot_preflight(list(token = "zz"), s)$cause, "malformed token")
+  expect_equal(snapshot_preflight(list(token = snapshot_token_new()), s)$cause, "no saved state")
+  token <- closed_counter_session()
+  pre <- snapshot_preflight(list(token = token), s)
+  expect_true(pre$ok)
+  expect_named(pre, c("ok", "record", "store", "key"))
+  expect_equal(pre$record$sources[["|reactiveVal|count"]]$value, 3)
+  expect_false(is.null(pre$store$read(pre$key)))
+})

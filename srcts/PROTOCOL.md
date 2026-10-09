@@ -38,7 +38,8 @@ those keys.
 
 ```json
 { "method": "resume",
-  "data": { "inputs": { "...": "the input set as of the moment the previous connection was lost" } } }
+  "data": { "inputs": { "...": "the input set as of the moment the previous connection was lost" },
+            "current": { "...": "the input set now" } } }
 ```
 
 The server treats it as `init` with one difference: the session's restore
@@ -57,6 +58,12 @@ ordinary `update` message, and the client sends those right after `resume`,
 in order. So the server sees each outage-era change exactly once, as live
 input, after the restored state; nothing in `inputs` is an event.
 
+`current` is the client's input set now. It feeds only the restore context
+(what `restoreInput()` reads), so a widget rebuilt by `renderUI()` on the
+first flush shows what the user has, including edits made while
+disconnected, and the browser does not echo an old value back over them.
+`current` missing is treated as `inputs`.
+
 ### `allowReconnect` (server → client)
 
 ```json
@@ -69,15 +76,24 @@ Carries the app's `session$allowReconnect()` calls. `"force"` behaves as
 ### Client retry rule
 
 After the socket closes, the client retries when the last `allowReconnect`
-value it saw is `true` or `"force"`, on any socket. Delays between attempts
-are 1.5 s, 1.5 s, 2.5 s, 2.5 s, 5.5 s, 5.5 s, then 10.5 s repeated; at most
-**ten** attempts. Each retry opens a new socket and sends `resume`. The
-attempt count resets when the server answers (`config`, `values` or
-`resumed`), not when the socket opens. When the attempts run out the client
-replaces its "Attempting to reconnect" notification with "Could not
-reconnect." and a **Try again** link, which resets the count and starts the
-schedule over with the token the page holds in memory. The client never
-retries in the background after that.
+value it saw is `true` or `"force"`, unless the connection layer vetoed it
+(see "Hosting shims" below). Delays between attempts are 1.5 s, 1.5 s,
+2.5 s, 2.5 s, 5.5 s, 5.5 s, 10.5 s, 10.5 s, 10.5 s, then 30.5 s repeated
+for as long as the page is open. Each retry opens a new socket and sends
+`resume`. The schedule restarts when the server answers (`config`, `values`
+or `resumed`), not when the socket opens. The "Attempting to reconnect"
+notification shows a countdown and a **Try now** link that attempts at once.
+
+### Hosting shims
+
+Shiny Server and Posit Connect wrap the socket with shiny-server-client. It
+retries the same session itself for a short window, then closes. It also
+sets `allowReconnect` on the socket object: `true` by default and `false`
+after a clean close the server meant to be final (a session idle timeout),
+unless the close code is in the 4700 range. The client treats that `false`
+as a veto and a missing flag as permission, so `allowReconnect(TRUE)` works
+on plain sockets while a platform can still end a session for good.
+`"force"` ignores the flag.
 
 ## Saved state
 
@@ -88,14 +104,21 @@ it off never sends a token and answers every `resume` as above.
 
 `"resumeToken": "<32 lowercase hex chars>" | null` joins `config`. It names
 this session's saved state. Its presence also means the app allows
-reconnecting, so the client sets its `allowReconnect` to `true`. The client
-keeps the token in memory only; a page reload starts without one.
+reconnecting, so the client sets its `allowReconnect` to `true` as the
+frame arrives. The client keeps the token in memory only; a page reload
+starts without one.
+
+A fresh page adopts the token as `config` arrives. A reconnecting page keeps
+the token it sent in `resume` until `resumed` arrives, then adopts the new
+one: a drop between `config` and the server processing `resume` leaves the
+old record in place, and the next attempt names it.
 
 ### `resume` with a token (client → server)
 
 ```json
 { "method": "resume",
-  "data": { "token": "<resumeToken>", "inputs": { "...": "as init carries them" } } }
+  "data": { "token": "<resumeToken>", "inputs": { "...": "as init carries them" },
+            "current": { "...": "the input set now" } } }
 ```
 
 `token` is the one from the previous session's `config`. The server reads

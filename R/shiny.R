@@ -112,8 +112,10 @@ workerId <- local({
 #' @return
 #' \item{allowReconnect(value)}{
 #'   Whether the browser should try to reconnect when its connection to the
-#'   server is lost. If `value` is `TRUE`, the client retries for about a
-#'   minute (ten attempts with growing delays), on any server. If a retry
+#'   server is lost. If `value` is `TRUE`, the client retries on any server:
+#'   quickly for about a minute, then every 30 seconds for as long as the page
+#'   is open, unless the hosting platform's connection layer says the session
+#'   is over (for example an idle timeout). If a retry
 #'   gets through, a new session starts on the server with the client's
 #'   current input values filled back in: `renderUI()` content that uses
 #'   [restoreInput()] keeps its values and every output recomputes.
@@ -577,6 +579,7 @@ ShinySession <- R6Class(
     progressKeys = 'character',
     resumeToken = NULL,
     endedForGood = FALSE,
+    serverStarted = FALSE,   # nothing is saved before the server function runs
     reconnectOptOut = FALSE,     # session$allowReconnect(FALSE) with resume on
     unloaded = FALSE,   # the page said it is going away; the record is gone
     showcase   = FALSE,
@@ -724,7 +727,10 @@ ShinySession <- R6Class(
       reg$configureWriter(
         function() snapshot_store(),
         snapshot_record_key(private$resumeToken),
-        function() !private$endedForGood && !private$unloaded && !private$reconnectOptOut,
+        function() {
+          private$serverStarted && !private$endedForGood && !private$unloaded &&
+            !private$reconnectOptOut
+        },
         self$.resumeSettings$debounce
       )
       self$.snapshotRegistry <- reg
@@ -1582,7 +1588,7 @@ ShinySession <- R6Class(
       invisible()
     },
 
-    # The `resume` branch of the WebSocket handler with resume on (step 1
+    # The `resume` branch of the WebSocket handler, resume on or off (step 1
     # here, steps 2-4.5 in SnapshotRegistry$resume(), 4a-4b in finish(), step
     # 6 in SnapshotRegistry$finishResume()). `data` is the decoded message;
     # `runServer` runs the app's server function. Every failure before the
@@ -1592,9 +1598,26 @@ ShinySession <- R6Class(
     # paths.
     .resumeSession = function(data, runServer) {
       reg <- self$.snapshotRegistry
+      resumeOn <- !is.null(reg)
       live <- snapshot_live_inputs(data$inputs)
+      # What a widget rebuilt by renderUI() shows: the browser's values now,
+      # not as of the disconnect, or the rebuilt widget would echo the old
+      # value back over an edit made while disconnected.
+      current <- snapshot_live_inputs(data$current %||% data$inputs)
+      # A `:shiny.file` value is a `data-restore` the GET path rendered from a
+      # bookmark; its files are in a directory this session lacks.
+      dropBookmarkFiles <- function(set) {
+        restores <- grepl(":shiny\\.file$", names(set$inputs) %||% character(0))
+        set$inputs[restores] <- list(NULL)
+        set
+      }
+      # After the handlers, so restoreInput() sees bare names, not `n:shiny.number`.
+      seedRestore <- function(dir = NULL, fileInputs = character(0)) {
+        handled <- snapshot_apply_handlers(dropBookmarkFiles(current), self)$inputs
+        snapshot_seed_restore_context(self, handled[setdiff(names(handled), fileInputs)], dir = dir)
+      }
       ran <- FALSE
-      runOnce <- function() { ran <<- TRUE; runServer() }
+      runOnce <- function() { ran <<- TRUE; private$serverStarted <- TRUE; runServer() }
       snapshot_begin_hold_back(self)
 
       # What manageInputs() does for init: onInputReceived() callbacks see
@@ -1610,6 +1633,7 @@ ShinySession <- R6Class(
         # Step 4a: values are final (restored, or initial on inputs-only). An
         # error here propagates, and server.R ends the session for good.
         callbacks <- self$.resumeCallbacks$run(identical(outcome$resumed, "snapshot"))
+        if (!resumeOn) return(invisible("inputs"))
         # Step 4b.
         self$.sendResumed(outcome$resumed)
         self$onFlushed(function() {
@@ -1630,13 +1654,9 @@ ShinySession <- R6Class(
       # `handled` is given when handlers already ran on the live set.
       fallThrough <- function(cause, handled = NULL) {
         if (is.null(handled)) {
-          # A `:shiny.file` value is a `data-restore` the GET path rendered
-          # from a bookmark; its files are in a directory this session lacks.
-          restores <- grepl(":shiny\\.file$", names(live$inputs) %||% character(0))
-          live$inputs[restores] <- list(NULL)
+          live <- dropBookmarkFiles(live)
           handled <- snapshot_apply_handlers(live, self)
-          # After the handlers, so restoreInput() sees bare names, not `n:shiny.number`.
-          snapshot_seed_restore_context(self, handled$inputs)
+          seedRestore()
           notifyInputs(handled)
         }
         for (name in names(handled$inputs)) private$.input$set(name, handled$inputs[[name]])
@@ -1646,31 +1666,15 @@ ShinySession <- R6Class(
         finish(list(resumed = "inputs", cause = cause), fromRegistry = FALSE)
       }
 
-      token <- data$token
-      if (is.null(token)) return(fallThrough("no token"))
-      if (!snapshot_token_valid(token)) return(fallThrough("malformed token"))
-      store <- snapshot_store()
-      if (is.null(store)) return(fallThrough("store unavailable"))
-      key <- snapshot_record_key(token)
-      record <- tryCatch(store$read(key), error = function(e) e)
-      if (inherits(record, "error")) return(fallThrough(paste("record unreadable:", conditionMessage(record))))
-      if (is.null(record)) return(fallThrough("no saved state"))
-      shape <- snapshot_shape_problem(record)
-      if (!is.null(shape)) return(fallThrough(paste("record unreadable:", shape)))
-      mismatch <- tryCatch(snapshot_identity_mismatch(record, self),
-        error = function(e) paste("identity check failed:", conditionMessage(e)))
-      if (!is.null(mismatch)) return(fallThrough(mismatch))
-      if (!isTRUE(record$complete)) {
-        first <- record$blocked[[1]]
-        try(store$delete(key), silent = TRUE)
-        return(fallThrough(sprintf("saved state incomplete: %s (%s)", first$id, first$reason)))
-      }
-      decoded <- tryCatch(snapshot_decode_sources(record), error = function(e) e)
-      if (inherits(decoded, "error")) {
-        try(store$delete(key), silent = TRUE)
-        return(fallThrough(paste("record unreadable:", conditionMessage(decoded))))
-      }
-      record <- decoded
+      # With resume off a reconnect still seeds restoreInput() from the
+      # client's inputs and holds back handlers; nothing is read or written.
+      if (!resumeOn) return(fallThrough("resume off"))
+
+      pre <- snapshot_preflight(data, self)
+      if (!pre$ok) return(fallThrough(pre$cause))
+      record <- pre$record
+      store <- pre$store
+      key <- pre$key
 
       # Step 2. Seed before input handlers run: the shiny.file handler reads
       # the restore context's dir. File inputs stay out of what
@@ -1681,6 +1685,7 @@ ShinySession <- R6Class(
       handled <- snapshot_apply_handlers(live, self)
       notifyInputs(handled)
       record <- snapshot_restore_uploads(record, self)
+      seedRestore(dir = store$filesDir(key), fileInputs = record$fileInputs)
       # Single use, which also settles a duplicated tab's race; the uploads
       # were copied out above, so the record's files go with it.
       deleted <- tryCatch(store$claim(key), error = function(e) e)
@@ -1704,6 +1709,14 @@ ShinySession <- R6Class(
         return(fallThrough(paste("resume failed:", conditionMessage(failure)), handled))
       }
       finish(outcome)
+    },
+
+    # server.R calls this as it runs the server function. A socket that
+    # opened and died before its first message must leave no record: a retry
+    # would find an empty one and fail verify.
+    .serverStarted = function() {
+      private$serverStarted <- TRUE
+      invisible()
     },
 
     .sendResumed = function(resumed) {

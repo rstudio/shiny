@@ -6110,16 +6110,6 @@ ${duplicateIdMsg}`;
   function hideReconnectDialog() {
     remove2("reconnect");
   }
-  async function showReconnectFailedDialog() {
-    await show2({
-      id: "reconnect",
-      html: '<span id="shiny-reconnect-failed">Could not reconnect.</span>',
-      action: '<a id="shiny-reconnect-retry" href="#" onclick="Shiny.shinyapp.retryReconnect();">Try again</a>',
-      duration: null,
-      closeButton: false,
-      type: "warning"
-    });
-  }
 
   // srcts/src/shiny/shinyapp.ts
   var import_jquery39 = __toESM(require_jquery());
@@ -6202,7 +6192,7 @@ ${duplicateIdMsg}`;
     }
   };
   function peekAllowReconnect(data) {
-    if (typeof data !== "string" || !data.includes('"allowReconnect"')) {
+    if (typeof data !== "string" || !(data.includes('"allowReconnect"') || data.includes('"resumeToken"'))) {
       return void 0;
     }
     let msg;
@@ -6211,16 +6201,20 @@ ${duplicateIdMsg}`;
     } catch {
       return void 0;
     }
-    if (typeof msg !== "object" || msg === null || !Object.prototype.hasOwnProperty.call(msg, "allowReconnect")) {
-      return void 0;
+    if (typeof msg !== "object" || msg === null) return void 0;
+    if (Object.prototype.hasOwnProperty.call(msg, "allowReconnect")) {
+      const value = msg.allowReconnect;
+      return value === true || value === false || value === "force" ? value : void 0;
     }
-    const value = msg.allowReconnect;
-    return value === true || value === false || value === "force" ? value : void 0;
+    const config = msg.config;
+    if (typeof config === "object" && config !== null && typeof config.resumeToken === "string") {
+      return true;
+    }
+    return void 0;
   }
 
   // srcts/src/shiny/reconnectDelay.ts
-  var delays = [1500, 1500, 2500, 2500, 5500, 5500, 10500];
-  var maxAttempts = 10;
+  var delays = [1500, 1500, 2500, 2500, 5500, 5500, 10500, 10500, 10500, 30500];
   var ReconnectDelay = class {
     constructor() {
       this.attempts = 0;
@@ -6231,12 +6225,71 @@ ${duplicateIdMsg}`;
       this.attempts++;
       return delays[i5];
     }
-    exhausted() {
-      return this.attempts >= maxAttempts;
-    }
-    // Called when the server answers (`config` or `values`), never on socket open.
+    // Called when the server answers (`config`, `values` or `resumed`), never
+    // on socket open.
     reset() {
       this.attempts = 0;
+    }
+  };
+
+  // srcts/src/shiny/reconnectState.ts
+  var ReconnectState = class {
+    constructor() {
+      this.token = null;
+      this.pendingToken = null;
+      this.snapshot = null;
+      this.isReconnecting = false;
+      this.isAnswered = false;
+    }
+    get resumeToken() {
+      return this.token;
+    }
+    get reconnecting() {
+      return this.isReconnecting;
+    }
+    get answered() {
+      return this.isAnswered;
+    }
+    onConfig(token) {
+      if (this.isReconnecting) this.pendingToken = token;
+      else this.token = token;
+    }
+    onResumed() {
+      this.token = this.pendingToken;
+      this.pendingToken = null;
+      this.isAnswered = true;
+    }
+    onAnswered() {
+      this.isAnswered = true;
+    }
+    // `hadOpened`: the socket had opened, so `inputs` are what the server last
+    // had a chance to see. A failed attempt leaves the snapshot alone.
+    onSocketClosed(hadOpened, inputs) {
+      this.pendingToken = null;
+      if (hadOpened && (!this.isReconnecting || this.snapshot === null)) {
+        this.snapshot = { ...inputs };
+      }
+    }
+    beginReconnect() {
+      this.isReconnecting = true;
+      this.isAnswered = false;
+    }
+    // Called when a reconnect succeeded end to end, so the next drop takes a
+    // fresh snapshot.
+    onReconnected() {
+      this.snapshot = null;
+    }
+    firstMessage(current) {
+      if (!this.isReconnecting) return { method: "init", data: current };
+      const inputs = this.snapshot ?? { ...current };
+      return {
+        method: "resume",
+        data: {
+          ...this.token !== null ? { token: this.token } : {},
+          inputs,
+          current: { ...current }
+        }
+      };
     }
   };
 
@@ -6484,17 +6537,11 @@ ${duplicateIdMsg}`;
       this.taskQueue = new AsyncQueue();
       this.actionQueueLoopStarted = false;
       this.config = null;
-      // Token of this session's saved state, from `config`; null when resume is
-      // off. Memory only: a reload starts fresh (srcts/PROTOCOL.md, "Saved state").
-      this.$resumeToken = null;
+      this.reconnectState = new ReconnectState();
       // Cached input values
       this.$inputValues = {};
       // Input values at initialization (and reconnect)
       this.$initialInput = null;
-      // Input values when the last opened socket closed. A reconnect sends these
-      // as the `resume` payload, so what the user did while disconnected reaches
-      // the server only through the queued `update`s (srcts/PROTOCOL.md, "resume").
-      this.$disconnectedInput = null;
       // Output bindings
       this.$bindings = {};
       // Output progress states
@@ -6508,9 +6555,6 @@ ${duplicateIdMsg}`;
       this.$activeRequests = {};
       this.$nextRequestId = 0;
       this.reconnectControl = new ReconnectControl();
-      // True once reconnect() has been called: every socket after the first
-      // belongs to a reconnect and opens with `resume` instead of `init`.
-      this.$reconnecting = false;
       // How long to wait before the next reconnection attempt, and whether the
       // attempts have run out. Reset when the server answers, not on socket open.
       this.reconnectDelay = new ReconnectDelay();
@@ -6614,6 +6658,11 @@ ${duplicateIdMsg}`;
       };
       this._init();
     }
+    // Token of this session's saved state, from `config`; null when resume is
+    // off. Memory only: a reload starts fresh (srcts/PROTOCOL.md, "Saved state").
+    get $resumeToken() {
+      return this.reconnectState.resumeToken;
+    }
     // Kept for code outside this class that reads or sets it.
     get $allowReconnect() {
       return this.reconnectControl.allow;
@@ -6634,7 +6683,8 @@ ${duplicateIdMsg}`;
       this.$initialInput = initialInput;
       import_jquery39.default.extend(this.$inputValues, initialInput);
       window.addEventListener("pagehide", (event) => {
-        if (!unloadOnPageHide(event.persisted, this.$resumeToken)) return;
+        if (!unloadOnPageHide(event.persisted, this.reconnectState.resumeToken))
+          return;
         if (!this.$socket) return;
         try {
           this.$socket.send(
@@ -6652,12 +6702,6 @@ ${duplicateIdMsg}`;
     isConnected() {
       return !!this.$socket;
     }
-    // The "Try again" link once the attempts have run out: a fresh schedule,
-    // and the token this page still holds.
-    retryReconnect() {
-      this.reconnectDelay.reset();
-      this.reconnect();
-    }
     reconnect() {
       this.reconnectControl.cancel();
       if (!this.reconnectControl.permitsManualRetry()) {
@@ -6669,9 +6713,9 @@ ${duplicateIdMsg}`;
       this.$outputProgress.reset();
       this.$outputProgress.markInitial(Object.keys(this.$bindings));
       this._updateProgress();
-      this.$reconnecting = true;
+      this.reconnectState.beginReconnect();
       this.$socket = this.createSocket();
-      this.$initialInput = this.$disconnectedInput ?? import_jquery39.default.extend({}, this.$inputValues);
+      this.$initialInput = import_jquery39.default.extend({}, this.$inputValues);
       this.$updateConditionals();
     }
     createSocket() {
@@ -6705,13 +6749,7 @@ ${duplicateIdMsg}`;
         this.onConnected();
         socket.send(
           JSON.stringify(
-            this.$reconnecting ? {
-              method: "resume",
-              data: {
-                inputs: this.$initialInput,
-                ...this.$resumeToken !== null ? { token: this.$resumeToken } : {}
-              }
-            } : { method: "init", data: this.$initialInput }
+            this.reconnectState.firstMessage(this.$initialInput ?? {})
           )
         );
         while (this.$pendingMessages.length) {
@@ -6728,7 +6766,6 @@ ${duplicateIdMsg}`;
       socket.onclose = (e4) => {
         const restarting = e4.code === 1012;
         if (hasOpened) {
-          this.$disconnectedInput = import_jquery39.default.extend({}, this.$inputValues);
           (0, import_jquery39.default)(document).trigger({
             type: "shiny:disconnected",
             // @ts-expect-error; Can not remove info on a established, malformed Event object
@@ -6736,6 +6773,7 @@ ${duplicateIdMsg}`;
           });
           this.$notifyDisconnected();
         }
+        this.reconnectState.onSocketClosed(hasOpened, this.$inputValues);
         this.onDisconnected(restarting);
         this.$removeSocket();
       };
@@ -6784,11 +6822,8 @@ ${duplicateIdMsg}`;
         (0, import_jquery39.default)(document.body).append('<div id="shiny-disconnected-overlay"></div>');
       }
       (0, import_jquery39.default)("#shiny-disconnected-overlay").toggleClass("reloading", reloading);
-      if (!this.reconnectControl.shouldRetry(true)) return;
-      if (this.reconnectDelay.exhausted()) {
-        showReconnectFailedDialog();
-        return;
-      }
+      const socketAllows = this.$socket.allowReconnect !== false;
+      if (!this.reconnectControl.shouldRetry(socketAllows)) return;
       const delay = this.reconnectDelay.next();
       showReconnectDialog(delay, () => this.reconnectControl.allow !== false);
       this.$scheduleReconnect(delay);
@@ -7032,6 +7067,10 @@ ${duplicateIdMsg}`;
     }
     _init() {
       addMessageHandler("values", async (message) => {
+        if (this.reconnectState.reconnecting && !this.reconnectState.answered) {
+          this.reconnectState.onAnswered();
+          this.reconnectState.onReconnected();
+        }
         this.reconnectDelay.reset();
         this._updateProgress();
         for (const key in message) {
@@ -7144,8 +7183,8 @@ ${duplicateIdMsg}`;
             workerId: message.workerId,
             sessionId: message.sessionId
           };
-          this.$resumeToken = message.resumeToken ?? null;
-          if (this.$resumeToken !== null) this.$allowReconnect = true;
+          const token = message.resumeToken ?? null;
+          this.reconnectState.onConfig(token);
           if (message.user) setShinyUser(message.user);
           this.reconnectDelay.reset();
           (0, import_jquery39.default)(document).trigger("shiny:sessioninitialized");
@@ -7153,6 +7192,8 @@ ${duplicateIdMsg}`;
       );
       addMessageHandler("resumed", (message) => {
         this.reconnectDelay.reset();
+        this.reconnectState.onResumed();
+        this.reconnectState.onReconnected();
         (0, import_jquery39.default)(document).trigger({
           type: "shiny:resumed",
           // @ts-expect-error; Can not remove info on a established, malformed Event object

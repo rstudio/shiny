@@ -57,6 +57,11 @@
   also no longer reopen a session after the server sent
   `allowReconnect(FALSE)`. (#<PR number>)
 
+* After the browser reconnected, each reconnect started another loop for
+  processing messages from the server, so after N reconnects N loops ran and
+  server messages could be handled out of order. One loop now serves the page
+  for its lifetime. (#<PR number>)
+
 * Outputs no longer stay faded out (or, with busy indicators on, show a
   spinner forever) when the server isn't computing them, such as a plot drawn
   by ggvis (#4116), an output whose `render*()` is assigned later inside

@@ -49,6 +49,14 @@
 
 ## Bug fixes
 
+* `session$allowReconnect(FALSE)` now takes effect as soon as the browser
+  receives it. Before, if a slow message handler (for example an async
+  custom message handler) was still running when the server closed the
+  connection, the browser could reconnect anyway, and a reconnect already
+  scheduled was never cancelled. "Try now" and `Shiny.shinyapp.reconnect()`
+  also no longer reopen a session after the server sent
+  `allowReconnect(FALSE)`. (#<PR number>)
+
 * Outputs no longer stay faded out (or, with busy indicators on, show a
   spinner forever) when the server isn't computing them, such as a plot drawn
   by ggvis (#4116), an output whose `render*()` is assigned later inside

@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## Bug fixes
+
+* When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
+
 # shiny 1.15.0
 
 ## New features

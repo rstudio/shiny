@@ -133,7 +133,10 @@ for details).</p></dd>
 <dd><p>whether to store <code>choices</code> on the server side, and load
 the select options dynamically on searching, instead of writing all
 <code>choices</code> into the page at once (i.e., only use the client-side
-version of <span class="pkg">selectize.js</span>)</p></dd>
+version of <span class="pkg">selectize.js</span>). When <code>server = TRUE</code>, <code>selected = NULL</code>,
+and the session is restoring a bookmark, the bookmarked value is selected
+if it is one of the <code>choices</code>. This only applies during the session's
+first reactive flush.</p></dd>
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>

@@ -71,10 +71,13 @@ creation-time run).
 with one to write. `reactiveValues(...)` is a list-like object with multiple
 named reactive slots, read and written with `$`.
 
+To reset a reactive value, call its setter with the initial value. Assigning a new `reactiveVal()` to the same name creates a separate value and leaves existing dependencies attached to the value that consumers last read.
+
 ```r
 # Partial snippet: inside a server function
 counter <- reactiveVal(0)
 counter(counter() + 1)              # read current, write new
+counter(0)                          # reset the existing value
 
 state <- reactiveValues(x = 0, y = 0)
 state$x <- state$x + 1              # each field invalidates independently

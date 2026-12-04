@@ -6,6 +6,10 @@
 
 * `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)
 
+## Improvements
+
+* The `reactiveVal()` documentation now explains how to reset an existing reactive value and how reassignment affects reactive dependencies (#4432).
+
 # shiny 1.15.0
 
 ## New features

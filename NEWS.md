@@ -2,7 +2,7 @@
 
 ## Bug fixes
 
-* The client error console stays above fixed dashboard headers, so its title and controls remain visible.
+* The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).
 
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
 

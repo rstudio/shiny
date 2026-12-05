@@ -5003,7 +5003,8 @@
         position: fixed;
         top: var(--space-1);
         right: var(--space-1);
-        z-index: 1000;
+        /* Keep the console controls above Bootstrap fixed headers. */
+        z-index: 1100;
 
         display: flex;
         flex-direction: column;

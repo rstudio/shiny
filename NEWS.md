@@ -2,6 +2,8 @@
 
 ## Bug fixes
 
+* Hovering over the track of a `sliderInput()` now shows a pointer cursor instead of an up-down resize arrow, since clicking the track moves the slider to that spot. (thanks @Mkranj, #4288)
+
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)

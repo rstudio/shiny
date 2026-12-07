@@ -1,12 +1,15 @@
 # Revdeps
 
-## Failed to check (5)
+## Failed to check (8)
 
 |package    |version |error |warning |note |
 |:----------|:-------|:-----|:-------|:----|
-|ctsem      |3.6.0   |1     |        |     |
-|diveR      |?       |      |        |     |
+|alevinQC   |?       |      |        |     |
+|ctsem      |3.11.1  |1     |        |     |
+|epts       |1.2.2   |1     |        |     |
 |loon.shiny |?       |      |        |     |
-|NA         |?       |      |        |     |
-|SSVS       |?       |      |        |     |
+|protGear   |?       |      |        |     |
+|scPipe     |?       |      |        |     |
+|TVTB       |?       |      |        |     |
+|viewpoly   |1.0.3   |1     |        |     |
 

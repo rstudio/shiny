@@ -209,7 +209,11 @@ ionRangeSliderDependency <- function() {
       version_ion_range_slider,
       src = "www/shared/ionrangeslider",
       package = "shiny",
-      script = "js/ion.rangeSlider.min.js"
+      script = if (isTRUE(get_devmode_option("shiny.minified", TRUE))) {
+        "js/ion.rangeSlider.min.js"
+      } else {
+        "js/ion.rangeSlider.js"
+      }
     ),
     htmlDependency(
       "strftime",
@@ -219,6 +223,15 @@ ionRangeSliderDependency <- function() {
       script = "strftime-min.js"
     ),
     bslib::bs_dependency_defer(ionRangeSliderDependencyCSS)
+  )
+}
+
+ionRangeSliderDependencySass <- function() {
+  list(
+    list(accent = "$component-active-bg"),
+    sass::sass_file(
+      system_file(package = "shiny", "www/shared/ionrangeslider/scss/shiny.scss")
+    )
   )
 }
 
@@ -234,12 +247,7 @@ ionRangeSliderDependencyCSS <- function(theme) {
   }
 
   bslib::bs_dependency(
-    input = list(
-      list(accent = "$component-active-bg"),
-      sass::sass_file(
-        system_file(package = "shiny", "www/shared/ionrangeslider/scss/shiny.scss")
-      )
-    ),
+    input = ionRangeSliderDependencySass(),
     theme = theme,
     name = "ionRangeSlider",
     version = version_ion_range_slider,

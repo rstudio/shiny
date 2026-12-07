@@ -4,7 +4,7 @@ test_that("Private randomness works at startup", {
     rm(".Random.seed", envir = .GlobalEnv)
   .globals$ownSeed <- NULL
   # Just make sure this doesn't blow up
-  expect_error(createUniqueId(4), NA)
+  expect_no_error(createUniqueId(4))
 })
 
 test_that("Setting process-wide seed doesn't affect private randomness", {
@@ -106,6 +106,39 @@ test_that("need() works as expected", {
   expect_null(need(TRUE, FALSE))
   expect_null(need(c(NA, NA, TRUE), FALSE))
   expect_null(need(c(FALSE, FALSE, TRUE), FALSE))
+})
+
+test_that("need() message/label handling (#2509)", {
+  # Errors clearly when both `message` and `label` are missing, regardless of
+  # whether `expr` is truthy or falsy (the message default is evaluated eagerly).
+  expect_error(
+    need(1 + 1),
+    "`need()` requires either a `message` or `label` argument",
+    fixed = TRUE
+  )
+  expect_error(
+    need(NULL),
+    "`need()` requires either a `message` or `label` argument",
+    fixed = TRUE
+  )
+
+  # `label` alone: default message is built from `label`
+  expect_identical(need(NULL, label = "input$x"), "input$x must be provided")
+  expect_null(need(1, label = "input$x"))
+
+  # `message` alone: used verbatim, no `label` needed
+  expect_identical(need(NULL, message = "custom message"), "custom message")
+  expect_null(need(1, message = "custom message"))
+
+  # `message = FALSE` is a documented "fail with no message" mode, and must
+  # work without a `label`
+  expect_false(need(NULL, FALSE))
+
+  # When both are provided, `message` wins (no reference to `label`)
+  expect_identical(
+    need(NULL, message = "explicit", label = "ignored"),
+    "explicit"
+  )
 })
 
 test_that("req works", {
@@ -239,6 +272,10 @@ test_that("dateYMD works", {
     dateYMD(c("2020/01/14", "2019/11/05")),
     c("2020-01-14", "2019-11-05")
   )
+  expect_identical(
+    dateYMD(as.POSIXct("2025-11-09 00:01:59", tz = "Asia/Tokyo")),
+    "2025-11-09"
+  )
 
   expect_warning(val <- dateYMD(""))
   expect_identical(val, "")
@@ -267,4 +304,28 @@ test_that("quoToFunction handles nested quosures", {
 
   func <- quoToFunction(quo_outer, "foo")
   expect_identical(func(), 2)
+})
+
+
+
+test_that("toJSON can set digits using options - default", {
+  withr::local_options(list(shiny.json.digits = NULL))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.141592653589793]"
+  )
+})
+test_that("toJSON can set digits using options - number", {
+  withr::local_options(list(shiny.json.digits = 4))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.1416]"
+  )
+})
+test_that("toJSON can set digits using options - asis number", {
+  withr::local_options(list(shiny.json.digits = I(4)))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.142]"
+  )
 })

@@ -154,7 +154,7 @@ privileges the user should or shouldn't have.
 Resets/clears the brush with the given \code{brushId}, if it exists on
 any \code{imageOutput} or \code{plotOutput} in the app.
 }
-\item{sendCustomMessage(type, message)}{
+\item{sendCustomMessage(type, message = TRUE)}{
 Sends a custom message to the web page. \code{type} must be a
 single-element character vector giving the type of message, while
 \code{message} can be any jsonlite-encodable value. Custom messages
@@ -164,7 +164,10 @@ JavaScript code to the browser that calls
 \code{Shiny.addCustomMessageHandler(type, function(message){...})}
 as the page loads; the function you provide to
 \code{addCustomMessageHandler} will be invoked each time
-\code{sendCustomMessage} is called on the server.
+\code{sendCustomMessage} is called on the server. The handler function may
+take zero or one arguments; \code{message} defaults to \code{TRUE} so that
+\code{sendCustomMessage} can be called with just a \code{type} when the handler
+doesn't need a message value.
 }
 \item{sendBinaryMessage(type, message)}{
 Similar to \code{sendCustomMessage}, but the message must be a raw vector

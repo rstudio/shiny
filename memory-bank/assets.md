@@ -62,9 +62,10 @@ npm run watch          # bundle_shiny -- --watch  (esbuild context.watch(), no c
   - `build_types`: `tsc -p tsconfig.json` (emit declarations only → `srcts/types/`)
   - `test_types`: `tsx --test` on every `srcts/src/**/__tests__/*.test.ts`
   - `coverage`: `type-coverage -p tsconfig.json --at-least 90`
-  - `circular`: `npx --yes dpdm --transform ./srcts/src/index.ts`
-- `coverage_detailed` is not part of `checks`, and it is currently broken:
-  it runs `npx --yes type-check`, a different package from `type-coverage`.
+  - `circular`: `dpdm --transform --exit-code circular:1 ./srcts/src/index.ts`
+    (pinned devDependency; fails on any import cycle)
+- `coverage_detailed` (`type-coverage --detail`) is not part of `checks`; it
+  lists each untyped location.
 - The `_jquery.ts` check is not part of `checks` either; only `bundle_shiny`
   runs it, so `npm run checks` can pass while the build fails it.
 
@@ -129,8 +130,9 @@ runs `npm ci` + `npm run build`, `git add -A` on `./inst` and `./srcts` (plus
 Actions)" if it changed. Only after that are commits pushed to same-repo PRs;
 on `push` events or fork PRs the job fails instead ("verify-no-new-commits").
 
-`tests/testthat/test-built-files.R` only asserts `shiny.js`/`shiny.min.js` contain
-no `{{ VERSION }}` placeholder.
+`tests/testthat/test-built-files.R` asserts `shiny.js`/`shiny.min.js` start
+with the `/*! shiny <version> |` banner for the `DESCRIPTION` version, so a
+version bump needs `npm run build` before the tests pass.
 
 ## Published types (`@posit/shiny`)
 
@@ -156,7 +158,7 @@ turned into URLs by `createWebDependency()` (`R/html-deps.R`, uses `addResourceP
 - `R/bootstrap.R`: `bootstrapLib()` / `bootstrapDependency()`, `dataTableDependency`.
 - `R/input-select.R`: `selectizeDependency()`, `selectizeStaticDependency()`, `selectizeScripts()`.
 - `R/input-slider.R`: `ionRangeSliderDependency()` (+ `strftime`), `ionRangeSliderDependencyCSS()`.
-- `R/input-date.R`: `datePickerDependency()` (adds a `noConflict` head script → `$.fn.bsDatepicker`), `datePickerCSS()`.
+- `R/input-date.R`: `datePickerDependency()` (adds a `noConflict` head script → `$.fn.bsDatepicker`), `datePickerScripts()` (the unminified file has no locales, so it also loads every `js/locales/` file), `datePickerCSS()`.
 - `R/jqueryui.R`: `jqueryuiDependency()`; `R/showcase.R`: `showcaseHead()` (highlight.js + `shiny-showcase.*`).
 - `R/middleware.R` injects `shared/shiny-autoreload.js` directly as a `<script>`.
 

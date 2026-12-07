@@ -65,7 +65,8 @@ reviewing `snapshot_review()`. CI uploads failed snapshots as an artifact
 - `skip_on_os("windows")`: in `test-shinywrappers.R`, `test-busy-indication.R`, `test-utils.R` (UTF-8).
 - `skip_if(!isTRUE(as.logical(Sys.getenv("CI"))), ...)`: in `test-devmode.R` (only runs in CI).
 - `skip_if_shiny_otel_tracer_is_enabled()`: stack-trace tests, which differ when otel is active.
-- `skip_if_not_shinytest2()`: skip on CRAN, skip on Windows/Linux/Solaris/emscripten, skip if shinytest2 is missing. **Browser tests run only on macOS.**
+- `skip_if_not_shinytest2()`: skip on CRAN, skip on Windows/Solaris/emscripten, skip if shinytest2 is missing. Browser tests run on macOS and Linux. They take no screenshots, so results don't depend on the OS.
+- Browser tests run the app in a subprocess. callr sends `app_fn` to it, and under `devtools::test()` the function's environment inherits from the shiny namespace, which would make the subprocess load the **installed** shiny. `launch_test_app()` sets `environment(app_fn) <- globalenv()` to avoid this, so `library(shiny)` inside `app_fn` loads the working tree. Without this step, shinytest2's `library()` shim only helps packages other than shiny. Because of this, `app_fn` can't use variables from the test file; define everything inside it. Under `R CMD check` shinytest2 skips the shim and the subprocess uses the installed (just built) package.
 
 ## In-process server tests vs browser tests
 
@@ -127,8 +128,13 @@ client DOM. Examples: `test-zzz-st2-input-date.R` and
 `test-server.R`, `test-examplemodule.R`, `test-sort.R`). `runTests(appDir)`
 (`R/test.R`) sources each top-level file in `appDir/tests/`. By default
 (`assert = TRUE`) it calls `stop()` if any file fails; pass `assert = FALSE`
-to get back a result whose `$pass` column you can check yourself. The template round-trip test
-is `test-test-shinyAppTemplate.R`.
+to get back a result whose `$pass` column you can check yourself.
+`test-test-shinyAppTemplate.R` snapshots the files each `examples` combo
+creates. The template's own tests, including its shinytest2 tests, run only in
+the `app-template` CI job (`tools/testAppTemplate.R`). Their snapshots are new
+in every fresh app, and testthat fails new snapshots on CI, so the script runs
+each combo twice: first with `CI=false` to write snapshots, then with
+`CI=true` to check them.
 
 ## TypeScript tests
 
@@ -152,21 +158,25 @@ script.
 ## CI (`.github/workflows/R-CMD-check.yaml`)
 
 Triggers: pushes to `main` and `rc-**`, every PR, and a cron job on Mondays.
-It calls three reusable workflows from `rstudio/shiny-workflows@v1`:
+It calls three reusable workflows from `rstudio/shiny-workflows@v1`, plus one
+local job:
 
 - **R-CMD-check**: `rcmdcheck` with `--no-manual --as-cran`, `error-on: "warning"`. Matrix: macOS release; Windows release; Ubuntu 24.04 devel, release, and oldrel-1 to oldrel-4; plus a `check-depends-only` job (`_R_CHECK_DEPENDS_ONLY_=true`, so Suggests are absent and `skip_if_not_installed()` must guard every Suggests dependency). Windows oldrels and devel run only for packages with a `src/` dir, which shiny doesn't have. Every check run prints `testthat.Rout`, pass or fail.
 - **routine**: runs on R release and **can auto-commit to non-fork PR branches**. In order, it runs `usethis::use_tidy_description()`, then `devtools::document()` (DESCRIPTION, NAMESPACE, `man/`), then the README build (skipped because shiny has no README.Rmd), then oxipng on `man/figures/*.png`, then `npm ci` and `npm run build`. The build runs `checks` (lint with `--fix`, `build_types`, `test_types`, coverage, circular) and commits `inst/` and `srcts/` changes. Last, it runs the local `.github/shiny-workflows/routine.sh`, which runs `tools/documentation/checkDocsCurrent.sh`. That script **fails** if the roxygen docs or the re-exported htmltools docs are stale. It then syncs the `package.json` version and rebuilds. R code formatting (air) is off by default. On `push` events, and on PRs from forks, any new commit fails the job, so you must commit those changes yourself. There's no `.lintr` or `codecov.yml`, so the lint and coverage steps are skipped. Its `rc-v*` version and URL steps never commit (see `memory-bank/commitConventions.md`).
+- **app-template**: a local job, not a shared workflow. On Ubuntu with R
+  release, it runs `rstudio/shiny-workflows/setup-r-package@v1`, then
+  `Rscript tools/testAppTemplate.R`. It runs the browser-based template tests
+  once instead of in every R-CMD-check matrix entry.
 - **website**: builds the pkgdown site with pkgdown's default config (there is no root `_pkgdown.yml`; see `memory-bank/documentationStyle.md`). It only verifies on PRs and the cron job, and deploys to `gh-pages` on push.
 
 ## Pitfalls
 
-- `test-test-shinyAppTemplate.R` starts with an unconditional `testthat::skip("Refactor test for next release")`, so the app template and `runTests()` round-trip are currently untested.
-- shinytest2 tests never run on Linux or Windows CI, only on the macOS job. A JS regression that only shows up on other platforms won't be caught.
+- shinytest2 tests never run on Windows CI, only on the macOS and Linux jobs. A JS regression that only shows up on Windows won't be caught.
 - Inside `launch_test_app()`, omitting `library(shiny)` makes the app run the *installed* shiny, not your working copy.
-- `test-otel-error.R` calls `skip_if(length(traces) > 3, ...)`. Spans leak between files when the whole suite runs, so these assertions may silently skip. To see them for real, run `testthat::test_file(test_path("test-otel-error.R"))`.
+- `with_shiny_otel_record()` captures spans from the whole process, so spans from earlier tests can show up. `test-otel-error.R` keeps only traces whose `session.id` matches its mock session's token; do the same when a test counts spans.
 - `test-otel-reactive-update.R` defines its own `create_mock_otel_span(name, attributes, ended)` that shadows the one in `helper-otel.R`, which has a different signature.
 - `with_shiny_otel_record()` errors with a `stopifnot` failure outside testthat, because it checks `Sys.getenv("TESTTHAT")`.
-- `test-built-files.R` checks that the installed `www/shared/shiny.js` has no `{{ VERSION }}` placeholder. After editing `srcts/`, run `npm run build`. Routine will otherwise commit the built JS for you on a PR, or fail on a push.
+- `test-built-files.R` checks that the installed `www/shared/shiny.js` and `shiny.min.js` start with the banner for the `DESCRIPTION` version, so it fails after a version bump until you run `npm run build`. Routine will otherwise commit the built JS for you on a PR, or fail on a push.
 - `test-pkgdown.R` only checks something when `tools/documentation/checkPkgdown.R` is reachable (a source checkout). Under `R CMD check` it skips. A new export missing from `tools/documentation/pkgdown.yml` is caught by routine's `checkDocsCurrent.sh`, not by `R CMD check`.
 - `test-devmode.R`'s message test runs only when `CI=true`, so it's skipped locally.
 - `devtools::test()` sets `NOT_CRAN=true`, so `skip_on_cran()` tests do run locally. Under `R CMD check --as-cran` without `NOT_CRAN`, those files are skipped entirely (for example all of `test-timer.R`).

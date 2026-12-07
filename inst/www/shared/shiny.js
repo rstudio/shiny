@@ -1,4 +1,4 @@
-/*! shiny 1.14.0.9000 | (c) 2012-2026 Posit Software, PBC. | License: MIT + file LICENSE */
+/*! shiny 1.15.0.9000 | (c) 2012-2026 Posit Software, PBC. | License: MIT + file LICENSE */
 "use strict";
 (() => {
   var __create = Object.create;
@@ -1787,7 +1787,10 @@
       );
     }
     onFile(file, cont) {
-      this.onProgress(file, 0);
+      this.onProgress(
+        file,
+        this.totalBytes > 0 ? this.progressBytes / this.totalBytes : 0
+      );
       import_jquery13.default.ajax(this.uploadUrl, {
         type: "POST",
         cache: false,
@@ -1797,7 +1800,7 @@
           const xhrVal = import_jquery13.default.ajaxSettings.xhr();
           if (xhrVal.upload) {
             xhrVal.upload.onprogress = (e4) => {
-              if (e4.lengthComputable) {
+              if (e4.lengthComputable && this.totalBytes > 0) {
                 this.onProgress(
                   file,
                   (this.progressBytes + e4.loaded) / this.totalBytes
@@ -3097,14 +3100,13 @@
     "click.shinyDownloadLink",
     "a.shiny-download-link",
     function(e4) {
-      const el = e4.currentTarget;
-      if (el.classList.contains("disabled") || !el.getAttribute("href")) {
+      if (this.classList.contains("disabled") || !this.getAttribute("href")) {
         e4.preventDefault();
         return;
       }
       const evt = import_jquery25.default.Event("shiny:filedownload");
-      evt.name = el.id;
-      evt.href = el.href;
+      evt.name = this.id;
+      evt.href = this.href;
       (0, import_jquery25.default)(document).trigger(evt);
       return;
       e4;
@@ -5000,7 +5002,8 @@
         position: fixed;
         top: var(--space-1);
         right: var(--space-1);
-        z-index: 1000;
+        /* Keep the console controls above Bootstrap fixed headers. */
+        z-index: 1100;
 
         display: flex;
         flex-direction: column;
@@ -7298,7 +7301,7 @@ ${duplicateIdMsg}`;
   // srcts/src/shiny/index.ts
   var ShinyClass = class {
     constructor() {
-      this.version = "1.14.0.9000";
+      this.version = "1.15.0.9000";
       const { inputBindings, fileInputBinding: fileInputBinding2 } = initInputBindings();
       const { outputBindings } = initOutputBindings();
       setFileInputBinding(fileInputBinding2);

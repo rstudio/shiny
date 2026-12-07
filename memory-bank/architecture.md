@@ -73,7 +73,10 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   serviceApp()`. `startApp()` is non-blocking: it returns a `ShinyAppHandle`
   and drives `serviceNonBlocking()` with `later`. `serviceApp()` runs
   `timerCallbacks$executeElapsed()`, `flushReact()`, `flushPendingSessions()`,
-  then httpuv `service()`, then flushes again.
+  then httpuv `service()`, then flushes again. An error escaping
+  `serviceApp()` stops `runApp()` for every session, so
+  `flushPendingSessions()` closes just the session whose `flushOutput()`
+  errors (e.g. from an `onFlushed()` callback).
 - **Handlers:** `createAppHandlers()` returns `http` (`joinHandlers()` over
   `sessionHandler`, the app handler, `www/`, resource paths and reactlog) and
   `ws`. Each websocket gets a `ShinySession$new(ws)`, which is registered in
@@ -86,7 +89,11 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   - `init`: run the server function inside `otel_span_session_start()`.
   - `update`: `manageInputs()`.
   - anything else: `ShinySession$dispatch()`, which calls `self[["@<method>"]]`
-    and sends a `response`.
+    and sends a `response`, or an `Unknown method` error response when there
+    is no such method.
+  - A `method` that is not a single string is rejected with an error (logged
+    by `withLogErrors()`) before the `switch()`, which would otherwise pick a
+    branch by position for a number (`1` reruns `init`).
 - **Inputs are cycle-gated:** `manageInputs()` goes through
   `cycleStartAction()`. It applies immediately only when `busyCount == 0`.
   Otherwise `decrementBusyCount()` reaching 0 schedules `startCycle()` through
@@ -154,8 +161,8 @@ Implementation: `R/shinyui.R` (`renderPage()`, `shinyDependencies()`,
 - `shinyDependencies()` is `bslib::bs_dependency_defer(shinyDependencyCSS)`
   plus the busy indicators plus `shiny.min.js`. With `devmode()` on,
   `shiny.minified` defaults to `FALSE` and `shiny.js` is served; otherwise set
-  `options(shiny.minified = FALSE)`. The datepicker reads the plain option
-  (`getOption("shiny.minified", TRUE)`), so devmode does not affect it.
+  `options(shiny.minified = FALSE)`. selectize, ion.rangeSlider and the
+  datepicker read the same devmode option.
 - `bootstrapLib(theme)` is a `tagFunction`. While the app is running it calls
   `setCurrentTheme()` (`shinyOptions(bootstrapTheme=)`) and
   `registerThemeDependency()`, then returns either `bslib::bs_theme_dependencies()`
@@ -232,7 +239,7 @@ Implementation: `R/test-server.R`, `R/mock-session.R`, `R/timer.R`
   calls `private$flush()` (`flushCBs`, then `flushReact()`, then `flushedCBs`,
   then `later::run_now()`). `elapse()` advances mock time. `makeScope()`,
   `destroy()`, `close()` and `invokeDestroyCallbacks()` mirror
-  `ShinySession`. Unsupported methods come from `makeExtraMethods()` (noops
+  `ShinySession` (see the teardown pitfall below). Unsupported methods come from `makeExtraMethods()` (noops
   that warn or error).
 
 ## OpenTelemetry (brief)
@@ -270,17 +277,20 @@ so the collect level is captured when the object is built.
   `make_weak_destroy_wrapper()` does. `MockShinySession$close()` must keep the
   same ordering: mark closed first, then ended callbacks, then
   `invokeDestroyCallbacks(allowRoot = TRUE)`.
-- **Duplicated teardown logic.** `MockShinySession`'s private
-  `invokeDestroyCallbacks()` is a copy of the `ShinySession` version, but it
-  only cleans inputs. It skips clientData, outputs and download routes. Change
-  both together.
+- **Teardown is split between shared and per-class code.** Both sessions'
+  private `invokeDestroyCallbacks()` call `runDestroyCallbacks()`
+  (`R/shiny.R`) to run the callbacks, then clean up their own state:
+  `ShinySession` clears inputs, clientData, outputs and download/file routes;
+  `MockShinySession` clears inputs, outputs and download generators (it has no
+  reactive clientData or file routes). Keep the two cleanups in step.
 - **Bookmark callbacks accumulate.** Every `makeScope()` call registers
   bookmark and restore callbacks plus a bookmark-exclude function on the root
   session. They are removed only by that scope's `onDestroy`. Avoid calling
   `makeScope()` speculatively; `destroy(ns)` itself calls `makeScope()` first.
-- **Namespaces must be length 1.** `validateNamespace()` requires a
-  length-1, non-empty string that is not `"..root"`, even though `NS()`
-  accepts vectors. `makeScope()` calls it with `allow_root = TRUE`, so there
+- **Namespaces are joined to one string.** `validateNamespace()` joins a
+  character vector with `ns.sep` (as `NS()` does) and returns it; callers must
+  use the returned value. The result must be a non-empty, non-NA string that
+  is not `"..root"`. `makeScope()` calls it with `allow_root = TRUE`, so there
   `NULL` / `character(0)` (the root scope) are also accepted. Destroy matches by prefix: `destroy("a")`
   also tears down `a-b`.
 - **Inputs are deferred while busy.** `manageInputs()` waits whenever any

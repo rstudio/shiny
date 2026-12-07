@@ -2072,10 +2072,12 @@ invalidateLater <- function(millis, session = getDefaultReactiveDomain()) {
     # Also register with onDestroy so module destroy cancels pending timers.
     # Cross-deregister: when destroy fires, clean up the onEnded registration
     # (and vice versa — the timer callback above already clears both).
-    clear_on_destroy_callback <- session$onDestroy(function() {
-      timerHandle()
-      clear_on_ended_callback()
-    })
+    if (is.function(session$onDestroy)) {
+      clear_on_destroy_callback <- session$onDestroy(function() {
+        timerHandle()
+        clear_on_ended_callback()
+      })
+    }
   }
 
   invisible()
@@ -2143,7 +2145,7 @@ coerceToFunc <- function(x) {
 #'     # This function returns the time that log_file was last modified
 #'     checkFunc = function() {
 #'       if (file.exists(log_file))
-#'         file.info(log_file)$mtime[1]
+#'         file.mtime(log_file)
 #'       else
 #'         ""
 #'     },
@@ -2305,7 +2307,7 @@ reactiveFileReader <- function(intervalMillis, session, filePath, readFunc, ...)
     session = session,
     checkFunc = function() {
       path <- filePath()
-      info <- file.info(path)
+      info <- file.info(path, extra_cols = FALSE)
       return(paste(path, info$mtime, info$size))
     },
     valueFunc = function() {

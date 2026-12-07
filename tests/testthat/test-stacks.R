@@ -1,5 +1,3 @@
-context("stacks")
-
 causeError <- function(full) {
   A <- function() {
     stop("foo")
@@ -25,29 +23,22 @@ causeError <- function(full) {
     silent = TRUE)
   cond <- attr(res, "condition", exact = TRUE)
 
-  df <- extractStackTrace(conditionStackTrace(cond), full = full)
+  suppressMessages(df <- extractStackTrace(conditionStackTrace(cond), full = full))
   df$loc <- cleanLocs(df$loc)
   # Compensate for this test being called from different call sites;
-  # whack the
-  df <- head(df, -sys.nframe())
+  # whack the top n frames off using the `num` frame column
+  df <- df[df$num >= sys.nframe(), ]
   df$num <- df$num - sys.nframe()
   df
 }
 
-cleanLocs <- function(locs) {
-  locs[!grepl("test-stacks\\.R", locs, perl = TRUE)] <- ""
-  sub("^.*#", "", locs)
-}
-
-dumpTests <- function(df) {
-  print(bquote({
-    expect_equal(df$num, .(df$num))
-    expect_equal(df$call, .(df$call))
-    expect_equal(nzchar(df$loc), .(nzchar(df$loc)))
-  }))
-}
-
 test_that("integration tests", {
+  if (shiny_otel_tracer()$is_enabled()) {
+    announce_snapshot_file(name = "stacks.md")
+
+    skip("Skipping stack trace tests when OpenTelemetry is already enabled")
+  }
+
   # The expected call stack can be changed by other packages (namely, promises).
   # If promises changes its internals, it can break this test on CRAN. Because
   # CRAN package releases are generally not synchronized (that is, promises and
@@ -57,51 +48,15 @@ test_that("integration tests", {
   # problems on CRAN.
   skip_on_cran()
 
-  df <- causeError(full = FALSE)
-  # dumpTests(df)
+  df_integration_slim <- causeError(full = FALSE)
+  # dumpTests(df_integration_slim)
 
-  expect_equal(df$num, c(56L, 55L, 54L, 38L, 37L, 36L, 35L,
-    34L, 33L, 32L, 31L, 30L))
-  expect_equal(df$call, c("A", "B", "<reactive:C>", "C", "renderTable",
-    "func", "force", "withVisible", "withCallingHandlers", "domain$wrapSync",
-    "promises::with_promise_domain", "captureStackTraces"))
-  expect_equal(nzchar(df$loc), c(TRUE, TRUE, TRUE, FALSE, TRUE,
-    FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE))
+  expect_snapshot(df_integration_slim)
 
-  df <- causeError(full = TRUE)
-  # dumpTests(df)
+  df_integration_full <- causeError(full = TRUE)
 
-  expect_equal(df$num, c(59L, 58L, 57L, 56L, 55L, 54L, 53L,
-    52L, 51L, 50L, 49L, 48L, 47L, 46L, 45L, 44L, 43L, 42L, 41L,
-    40L, 39L, 38L, 37L, 36L, 35L, 34L, 33L, 32L, 31L, 30L, 29L,
-    28L, 27L, 26L, 25L, 24L, 23L, 22L, 21L, 20L, 19L, 18L, 17L,
-    16L, 15L, 14L, 13L, 12L, 11L, 10L, 9L, 8L, 7L, 6L, 5L, 4L,
-    3L, 2L, 1L))
-  expect_equal(df$call, c("h", ".handleSimpleError", "stop",
-    "A", "B", "<reactive:C>", "..stacktraceon..", ".func", "withVisible",
-    "withCallingHandlers", "contextFunc", "env$runWith", "force",
-    "domain$wrapSync", "promises::with_promise_domain",
-    "withReactiveDomain", "domain$wrapSync", "promises::with_promise_domain",
-    "ctx$run", "self$.updateValue", "..stacktraceoff..", "C",
-    "renderTable", "func", "force", "withVisible", "withCallingHandlers",
-    "domain$wrapSync", "promises::with_promise_domain",
-    "captureStackTraces", "doTryCatch", "tryCatchOne", "tryCatchList",
-    "tryCatch", "do", "hybrid_chain", "origRenderFunc", "renderTable({     C() }, server = FALSE)",
-    "..stacktraceon..", "contextFunc", "env$runWith", "force",
-    "domain$wrapSync", "promises::with_promise_domain",
-    "withReactiveDomain", "domain$wrapSync", "promises::with_promise_domain",
-    "ctx$run", "..stacktraceoff..", "isolate", "withCallingHandlers",
-    "domain$wrapSync", "promises::with_promise_domain",
-    "captureStackTraces", "doTryCatch", "tryCatchOne", "tryCatchList",
-    "tryCatch", "try"))
-  expect_equal(nzchar(df$loc), c(FALSE, FALSE, FALSE, TRUE,
-    TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
-    FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
-    TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
-    FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, FALSE,
-    FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
-    FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE,
-    FALSE))
+  expect_snapshot(df_integration_full)
+  # dumpTests(df_integration_full)
 })
 
 test_that("shiny.error", {
@@ -124,6 +79,28 @@ test_that("shiny.error", {
   try(shiny:::shinyCallingHandlers(isolate(er())), silent = TRUE)
   expect_null(caught)
   try(shiny:::shinyCallingHandlers(isolate(er())), silent = TRUE)
+  expect_null(caught)
+})
+
+test_that("chained silent errors aren't intercepted (tidyverse/dplyr#5552)", {
+  withr::local_options(
+    shiny.error = function() caught <<- TRUE
+  )
+
+  f <- function() {
+    withCallingHandlers(
+      validate(need(NULL, FALSE)),
+      error = function(cnd) {
+        rlang::abort("Child error.", parent = cnd)
+      }
+    )
+  }
+  caught <- NULL
+  try(shiny:::shinyCallingHandlers(f()), silent = TRUE)
+  expect_null(caught)
+
+  caught <- NULL
+  try(hybrid_chain(f()), silent = TRUE)
   expect_null(caught)
 })
 
@@ -150,6 +127,224 @@ test_that("validation error logging", {
   captureErrorLog(validate("boom"))
   expect_null(caught)
 
+  caught <- NULL
   captureErrorLog(stop("boom"))
   expect_true(!is.null(caught))
 })
+
+test_that("observeEvent is not overly stripped (#4162)", {
+  caught <- NULL
+  ..stacktraceoff..(
+    ..stacktracefloor..({
+      observeEvent(1, {
+        tryCatch(
+          captureStackTraces(stop("boom")),
+          error = function(cond) {
+            caught <<- cond
+          }
+        )
+      })
+      flushReact()
+    })
+  )
+  st_str <- capture.output(printStackTrace(caught), type = "message")
+  expect_match(st_str, "observeEvent\\(1\\)", all = FALSE)
+
+  # Now same thing, but deep stack trace version
+
+  A__ <- function() {
+    promises::then(promises::promise_resolve(TRUE), ~{
+      stop("boom")
+    })
+  }
+
+  B__ <- function() {
+    promises::then(promises::promise_resolve(TRUE), ~{
+      A__()
+    })
+  }
+
+  caught <- NULL
+  ..stacktraceoff..(
+    ..stacktracefloor..({
+      observeEvent(1, {
+        captureStackTraces(promises::catch(B__(), ~{
+          caught <<- .
+        }))
+      })
+      flushReact()
+      wait_for_it()
+    })
+  )
+  st_str <- capture.output(printStackTrace(caught), type = "message")
+  # cat(st_str, sep = "\n")
+  expect_match(st_str, "A__", all = FALSE)
+  expect_match(st_str, "B__", all = FALSE)
+})
+
+test_that("renderPlot stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderPlot")
+  }
+
+  df <- captureFilteredRenderTrace(renderPlot({ userFunc() }))
+
+  expect_true("userFunc" %in% df$call)
+
+  # Internal rendering pipeline frames should NOT appear in the filtered
+  # stack trace. These are Shiny internals between the stack trace fences
+  # that currently leak through due to missing fences.
+  internal_render_frames <- c(
+    "drawPlot",
+    "drawReactive",
+    "renderFunc",
+    "startPNG"
+  )
+
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("renderPrint stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderPrint")
+  }
+
+  df <- captureFilteredRenderTrace(renderPrint({ userFunc() }))
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("renderText stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderText")
+  }
+
+  df <- captureFilteredRenderTrace(renderText({ userFunc() }), needs_session = FALSE)
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("renderUI stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderUI")
+  }
+
+  df <- captureFilteredRenderTrace(renderUI({ userFunc() }), needs_session = FALSE)
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("renderTable stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderTable")
+  }
+
+  df <- captureFilteredRenderTrace(
+    renderTable({ userFunc() }, server = FALSE),
+    needs_session = FALSE
+  )
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("renderImage stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderImage")
+  }
+
+  df <- captureFilteredRenderTrace(
+    renderImage({ userFunc() }, deleteFile = FALSE),
+    needs_session = FALSE
+  )
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("legacyRenderDataTable stack trace fences hide internal rendering pipeline (#4357)", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  userFunc <- function() {
+    stop("test error in renderDataTable")
+  }
+
+  df <- captureFilteredRenderTrace(
+    legacyRenderDataTable({ userFunc() })
+  )
+
+  expect_true("userFunc" %in% df$call)
+
+  internal_render_frames <- c("renderFunc")
+  leaked <- df$call[df$call %in% internal_render_frames]
+  expect_length(leaked, 0)
+})
+
+test_that("markRenderFunction preserves user frames outside reactive domain", {
+  skip_on_cran()
+
+  skip_if_shiny_otel_tracer_is_enabled()
+
+  # htmlwidgets-style: exprToFunction + markRenderFunction, no ..stacktraceon..
+  renderWidgetLike <- function(expr, env = parent.frame(), quoted = FALSE) {
+    if (!quoted) expr <- substitute(expr)
+    func <- exprToFunction(expr, env, TRUE)
+    renderFunc <- function() { func() }
+    markRenderFunction(textOutput, renderFunc)
+  }
+
+  userFunc <- function() stop("boom")
+  render_fn <- renderWidgetLike({ userFunc() })
+
+  res <- try(captureStackTraces({ render_fn() }), silent = TRUE)
+  cond <- attr(res, "condition", exact = TRUE)
+  df <- extractStackTrace(conditionStackTrace(cond), full = FALSE)
+
+  expect_true("userFunc" %in% df$call)
+})
+

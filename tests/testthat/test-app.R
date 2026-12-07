@@ -1,6 +1,3 @@
-
-context("app")
-
 test_that("files are loaded into the right env", {
   renv <- new.env(parent=environment())
   genv <- new.env(parent=environment())
@@ -10,24 +7,6 @@ test_that("files are loaded into the right env", {
   expect_equal(get("helper2", renv, inherits=FALSE), "abc")
 
   expect_equal(get("global", genv, inherits=FALSE), "ABC")
-})
-
-test_that("loadSupport messages to inform about loading", {
-  renv <- new.env(parent=environment())
-  genv <- new.env(parent=environment())
-
-  # Plural
-  expect_message(loadSupport(test_path("../test-helpers/app1-standard"), renv=renv, globalrenv=genv),
-                 "Automatically loading 2 .R files")
-  # Singular
-  expect_message(loadSupport(test_path("../test-helpers/app2-nested"), renv=renv, globalrenv=NULL),
-                 "Automatically loading 1 .R file")
-})
-
-test_that("loadSupport skips if _disable_autoload.R found", {
-  expect_message(loadSupport(test_path("../test-helpers/app6-disabled"), renv=environment(), globalrenv=NULL),
-                 "disable_autoload.R detected; not loading")
-  expect_false(exists("helper1"))
 })
 
 test_that("Can suppress sourcing global.R", {
@@ -72,9 +51,7 @@ test_that("With ui/server.R, global.R is loaded before R/ helpers and into the r
   }
 
   # Temporarily opt-in to R/ file autoloading
-  orig <- getOption("shiny.autoload.r", NULL)
-  options(shiny.autoload.r=TRUE)
-  on.exit({options(shiny.autoload.r=orig)}, add=TRUE)
+  withr::local_options(list(shiny.autoload.r=TRUE))
 
   # + shinyAppDir_serverR
   # +--- sourceUTF8
@@ -89,9 +66,9 @@ test_that("With ui/server.R, global.R is loaded before R/ helpers and into the r
 
   # Should have seen three calls -- first to global then to the helpers
   expect_length(calls, 3)
-  expect_match(calls[[1]][[1]], "/global\\.R$", perl=TRUE)
-  expect_match(calls[[2]][[1]], "/helperCap\\.R$", perl=TRUE)
-  expect_match(calls[[3]][[1]], "/helperLower\\.r$", perl=TRUE)
+  expect_match(calls[[1]][[1]], "global\\.R$", perl=TRUE)
+  expect_match(calls[[2]][[1]], "helperCap\\.R$", perl=TRUE)
+  expect_match(calls[[3]][[1]], "helperLower\\.r$", perl=TRUE)
 
   # Check environments
   # global.R loaded into the global env
@@ -117,7 +94,7 @@ test_that("With ui/server.R, global.R is loaded before R/ helpers and into the r
   sa$httpHandler(list())
   expect_length(calls, 1)
   # ui.R is sourced into a child environment of the helpers
-  expect_match(calls[[1]][[1]], "/ui\\.R$")
+  expect_match(calls[[1]][[1]], "ui\\.R$")
   expect_identical(parent.env(calls[[1]]$envir), helperEnv1)
 })
 
@@ -130,9 +107,7 @@ test_that("Loading supporting R files is opt-out", {
   }
 
   # Temporarily unset autoloading option
-  orig <- getOption("shiny.autoload.r", NULL)
-  options(shiny.autoload.r=NULL)
-  on.exit({options(shiny.autoload.r=orig)}, add=TRUE)
+  withr::local_options(list(shiny.autoload.r = NULL))
 
   # + shinyAppDir_serverR
   # +--- sourceUTF8
@@ -147,7 +122,7 @@ test_that("Loading supporting R files is opt-out", {
 
   # Should have seen three calls from global.R -- helpers are enabled
   expect_length(calls, 3)
-  expect_match(calls[[1]][[1]], "/global\\.R$", perl=TRUE)
+  expect_match(calls[[1]][[1]], "global\\.R$", perl=TRUE)
 })
 
 
@@ -159,9 +134,7 @@ test_that("Disabling supporting R files works", {
   }
 
   # Temporarily unset autoloading option
-  orig <- getOption("shiny.autoload.r", NULL)
-  options(shiny.autoload.r=FALSE)
-  on.exit({options(shiny.autoload.r=orig)}, add=TRUE)
+  withr::local_options(list(shiny.autoload.r = FALSE))
 
   # + shinyAppDir_serverR
   # +--- sourceUTF8
@@ -176,7 +149,7 @@ test_that("Disabling supporting R files works", {
 
   # Should have seen one calls from global.R -- helpers are disabled
   expect_length(calls, 1)
-  expect_match(calls[[1]][[1]], "/global\\.R$", perl=TRUE)
+  expect_match(calls[[1]][[1]], "global\\.R$", perl=TRUE)
 })
 
 test_that("app.R is loaded after R/ helpers and into the right envs", {
@@ -187,9 +160,7 @@ test_that("app.R is loaded after R/ helpers and into the right envs", {
   }
 
   # Temporarily opt-in to R/ file autoloading
-  orig <- getOption("shiny.autoload.r", FALSE)
-  options(shiny.autoload.r=TRUE)
-  on.exit({options(shiny.autoload.r=orig)}, add=TRUE)
+  withr::local_options(list(shiny.autoload.r = TRUE))
 
   # + shinyAppDir_serverR
   # +--- sourceUTF8
@@ -204,8 +175,8 @@ test_that("app.R is loaded after R/ helpers and into the right envs", {
 
   # Should have seen three calls -- first to two helpers then to app.R
   expect_length(calls, 2)
-  expect_match(calls[[1]][[1]], "/helper\\.R$", perl=TRUE)
-  expect_match(calls[[2]][[1]], "/app\\.R$", perl=TRUE)
+  expect_match(calls[[1]][[1]], "helper\\.R$", perl=TRUE)
+  expect_match(calls[[2]][[1]], "app\\.R$", perl=TRUE)
 
   # Check environments
   # helpers are loaded into a child of the global env
@@ -214,4 +185,96 @@ test_that("app.R is loaded after R/ helpers and into the right envs", {
 
   # app.R is sourced into a child environment of the helpers
   expect_identical(parent.env(calls[[2]]$envir), helperEnv1)
+})
+
+test_that("global.R and sources in R/ are sourced in the app directory", {
+  appDir <- test_path("../test-helpers/app1-standard")
+  appGlobalEnv <- new.env(parent = globalenv())
+  appEnv <- new.env(parent = appGlobalEnv)
+  loadSupport(appDir, renv = appEnv, globalrenv = appGlobalEnv)
+
+  # Set by ../test-helpers/app1-standard/global.R
+  expect_equal(normalizePath(appGlobalEnv$global_wd), normalizePath(appDir))
+
+  # Set by ../test-helpers/app1-standard/R/helperCap.R
+  expect_equal(normalizePath(appEnv$source_wd), normalizePath(appDir))
+})
+
+test_that("Setting options in various places works", {
+  withr::local_options(list(shiny.launch.browser = FALSE))
+
+  # Use random ports to avoid errors while running revdepcheck in parallel
+  # https://github.com/rstudio/shiny/pull/3488
+  # Try up to 100 times to find a unique port
+  for (i in 1:100) {
+    test_app_port      <- httpuv::randomPort()
+    test_wrapped2_port <- httpuv::randomPort()
+    test_option_port   <- httpuv::randomPort()
+    # If all ports are unique, move on
+    if (length(unique(
+      c(test_app_port, test_wrapped2_port, test_option_port)
+    )) == 3) {
+      break
+    }
+  }
+  # Use system envvars to pass values into the tests
+  withr::local_envvar(
+    list(
+      SHINY_TESTTHAT_PORT_APP      = as.character(test_app_port),
+      SHINY_TESTTHAT_PORT_WRAPPED2 = as.character(test_wrapped2_port),
+      SHINY_TESTTHAT_PORT_OPTION   = as.character(test_option_port)
+    )
+  )
+
+  appDir <- test_path("../test-helpers/app7-port")
+  withPort <- function(port, expr) {
+    withr::local_options(list(app7.port = port))
+
+    force(expr)
+  }
+
+  expect_port <- function(expr, port) {
+    later::later(~stopApp(), 0)
+    testthat::expect_message(expr, paste0("Listening on http://127.0.0.1:", port), fixed = TRUE)
+  }
+
+  expect_port(runApp(appDir), test_app_port)
+
+  appObj <- source(file.path(appDir, "app.R"))$value
+  expect_port(print(appObj), test_app_port)
+
+  appObj <- shinyAppDir(appDir)
+  expect_port(print(appObj), test_app_port)
+
+  # The outermost call (shinyAppDir) has its options take precedence over the
+  # options in the inner call (shinyApp in app7-port/app.R).
+  options_port <- httpuv::randomPort()
+  appObj <- shinyAppDir(appDir, options = list(port = options_port))
+  expect_port(print(appObj), options_port)
+  expect_port(runApp(appObj), options_port)
+
+  # Options set directly on the runApp call take precedence over everything.
+  provided_port <- httpuv::randomPort()
+  expect_port(runApp(appObj, port = provided_port), provided_port)
+
+  # wrapped.R calls shinyAppDir("app.R")
+  expect_port(runApp(file.path(appDir, "wrapped.R")), test_app_port)
+  # wrapped2.R calls shinyAppFile("wrapped.R", options = list(port = 3032))
+  expect_port(runApp(file.path(appDir, "wrapped2.R")), test_wrapped2_port)
+
+  shiny_port_orig <- getOption("shiny.port")
+  # Calls to options(shiny.port = xxx) within app.R should also work reliably
+  expect_port(runApp(file.path(appDir, "option.R")), test_option_port)
+  # Ensure that option was unset/restored
+  expect_identical(getOption("shiny.port"), shiny_port_orig)
+  # options(shiny.port = xxx) is overrideable
+  override_port <- httpuv::randomPort()
+  appObj <- shinyAppFile(file.path(appDir, "option.R"), options = list(port = override_port))
+  expect_port(print(appObj), override_port)
+
+  # onStop still works even if app.R has an error (ensure option was unset)
+  expect_error(runApp(file.path(appDir, "option-broken.R")), "^boom$")
+  expect_null(getOption("shiny.port"))
+
+
 })

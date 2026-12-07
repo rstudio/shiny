@@ -5,7 +5,7 @@
 \title{Create an object representing brushing options}
 \usage{
 brushOpts(
-  id = NULL,
+  id,
   fill = "#9cf",
   stroke = "#036",
   opacity = 0.25,
@@ -23,9 +23,13 @@ then the coordinates will be available as \code{input$plot_brush}. Multiple
 value; brushing one image or plot will cause any other brushes with the
 same \code{id} to disappear.}
 
-\item{fill}{Fill color of the brush.}
+\item{fill}{Fill color of the brush. If \code{'auto'}, it derives from the link
+color of the plot's HTML container (if \strong{thematic} is enabled, and \code{accent}
+is a non-\code{'auto'} value, that color is used instead).}
 
-\item{stroke}{Outline color of the brush.}
+\item{stroke}{Outline color of the brush. If \code{'auto'}, it derives from the
+foreground color of the plot's HTML container (if \strong{thematic} is enabled,
+and \code{fg} is a non-\code{'auto'} value, that color is used instead).}
 
 \item{opacity}{Opacity of the brush}
 
@@ -44,7 +48,7 @@ it is still inside the image.}
 
 \item{direction}{The direction for brushing. If \code{"xy"}, the brush can be
 drawn and moved in both x and y directions. If \code{"x"}, or \code{"y"},
-the brush wil work horizontally or vertically.}
+the brush will work horizontally or vertically.}
 
 \item{resetOnNew}{When a new image is sent to the browser (via
 \code{\link[=renderImage]{renderImage()}}), should the brush be reset? The default,
@@ -56,4 +60,7 @@ the plot is updated.}
 This generates an object representing brushing options, to be passed as the
 \code{brush} argument of \code{\link[=imageOutput]{imageOutput()}} or
 \code{\link[=plotOutput]{plotOutput()}}.
+}
+\seealso{
+\code{\link[=clickOpts]{clickOpts()}} for clicking events.
 }

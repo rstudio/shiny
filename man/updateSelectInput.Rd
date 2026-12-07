@@ -8,7 +8,7 @@
 \title{Change the value of a select input on the client}
 \usage{
 updateSelectInput(
-  session,
+  session = getDefaultReactiveDomain(),
   inputId,
   label = NULL,
   choices = NULL,
@@ -16,7 +16,7 @@ updateSelectInput(
 )
 
 updateSelectizeInput(
-  session,
+  session = getDefaultReactiveDomain(),
   inputId,
   label = NULL,
   choices = NULL,
@@ -26,7 +26,7 @@ updateSelectizeInput(
 )
 
 updateVarSelectInput(
-  session,
+  session = getDefaultReactiveDomain(),
   inputId,
   label = NULL,
   data = NULL,
@@ -34,7 +34,7 @@ updateVarSelectInput(
 )
 
 updateVarSelectizeInput(
-  session,
+  session = getDefaultReactiveDomain(),
   inputId,
   label = NULL,
   data = NULL,
@@ -45,7 +45,7 @@ updateVarSelectizeInput(
 }
 \arguments{
 \item{session}{The \code{session} object passed to function given to
-\code{shinyServer}.}
+\code{shinyServer}. Default is \code{getDefaultReactiveDomain()}.}
 
 \item{inputId}{The id of the input object.}
 
@@ -62,7 +62,7 @@ the example section for a small demo of this feature.}
 \item{selected}{The initially selected value (or multiple values if \code{multiple = TRUE}). If not specified then defaults to the first value for
 single-select lists and no values for multiple select lists.}
 
-\item{options}{A list of options. See the documentation of \pkg{selectize.js}
+\item{options}{A list of options. See the documentation of \pkg{selectize.js}(\url{https://selectize.dev/docs/usage})
 for possible options (character option values inside \code{\link[base:I]{base::I()}} will
 be treated as literal JavaScript code; see \code{\link[=renderDataTable]{renderDataTable()}}
 for details).}
@@ -70,7 +70,10 @@ for details).}
 \item{server}{whether to store \code{choices} on the server side, and load
 the select options dynamically on searching, instead of writing all
 \code{choices} into the page at once (i.e., only use the client-side
-version of \pkg{selectize.js})}
+version of \pkg{selectize.js}). When \code{server = TRUE}, \code{selected = NULL},
+and the session is restoring a bookmark, the bookmarked value is selected
+if it is one of the \code{choices}. This only applies during the session's
+first reactive flush.}
 
 \item{data}{A data frame. Used to retrieve the column names as choices for a \code{\link[=selectInput]{selectInput()}}}
 }

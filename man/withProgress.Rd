@@ -35,10 +35,10 @@ incProgress(
 }
 \arguments{
 \item{expr}{The work to be done. This expression should contain calls to
-\code{setProgress}.}
+\code{\link[=setProgress]{setProgress()}} or \code{\link[=incProgress]{incProgress()}}.}
 
 \item{min}{The value that represents the starting point of the progress bar.
-Must be less tham \code{max}. Default is 0.}
+Must be less than \code{max}. Default is 0.}
 
 \item{max}{The value that represents the end of the progress bar. Must be
 greater than \code{min}. Default is 1.}
@@ -70,6 +70,9 @@ common).}
 
 \item{amount}{For \code{incProgress}, the amount to increment the status bar.
 Default is 0.1.}
+}
+\value{
+The result of \code{expr}.
 }
 \description{
 Reports progress to the user during long-running operations.

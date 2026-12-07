@@ -1,12 +1,10 @@
-context("utils")
-
 test_that("Private randomness works at startup", {
 
   if (exists(".Random.seed", envir = .GlobalEnv))
     rm(".Random.seed", envir = .GlobalEnv)
   .globals$ownSeed <- NULL
   # Just make sure this doesn't blow up
-  expect_error(createUniqueId(4), NA)
+  expect_no_error(createUniqueId(4))
 })
 
 test_that("Setting process-wide seed doesn't affect private randomness", {
@@ -110,10 +108,43 @@ test_that("need() works as expected", {
   expect_null(need(c(FALSE, FALSE, TRUE), FALSE))
 })
 
+test_that("need() message/label handling (#2509)", {
+  # Errors clearly when both `message` and `label` are missing, regardless of
+  # whether `expr` is truthy or falsy (the message default is evaluated eagerly).
+  expect_error(
+    need(1 + 1),
+    "`need()` requires either a `message` or `label` argument",
+    fixed = TRUE
+  )
+  expect_error(
+    need(NULL),
+    "`need()` requires either a `message` or `label` argument",
+    fixed = TRUE
+  )
+
+  # `label` alone: default message is built from `label`
+  expect_identical(need(NULL, label = "input$x"), "input$x must be provided")
+  expect_null(need(1, label = "input$x"))
+
+  # `message` alone: used verbatim, no `label` needed
+  expect_identical(need(NULL, message = "custom message"), "custom message")
+  expect_null(need(1, message = "custom message"))
+
+  # `message = FALSE` is a documented "fail with no message" mode, and must
+  # work without a `label`
+  expect_false(need(NULL, FALSE))
+
+  # When both are provided, `message` wins (no reference to `label`)
+  expect_identical(
+    need(NULL, message = "explicit", label = "ignored"),
+    "explicit"
+  )
+})
+
 test_that("req works", {
   expect_error(req(TRUE, FALSE))
   expect_error(req(TRUE, stop("boom")))
-  expect_equivalent(req(1, TRUE), 1)
+  expect_equal(req(1, TRUE), 1)
 
   # req arguments short circuit when a falsy value is found
   value <- 0
@@ -138,16 +169,16 @@ test_that("req works", {
   expect_equal(1, do.call(req, as.list(1:1000)))
 })
 
-test_that("anyUnnamed works as expected", {
-  expect_false(anyUnnamed(list()))
-  expect_true(anyUnnamed(list(1,2,3)))
-  expect_true(anyUnnamed(list(A = 1,2,3)))
-  expect_false(anyUnnamed(list(A = 1,B = 2,C = 3)))
+test_that("any_unnamed works as expected", {
+  expect_false(any_unnamed(list()))
+  expect_true(any_unnamed(list(1,2,3)))
+  expect_true(any_unnamed(list(A = 1,2,3)))
+  expect_false(any_unnamed(list(A = 1,B = 2,C = 3)))
 
   # List with named elements removed
   x <- list(A = 1, B = 2, 3, 4)
   x <- x[3:4]
-  expect_true(anyUnnamed(x))
+  expect_true(any_unnamed(x))
 })
 
 test_that("sortByName works as expected", {
@@ -173,6 +204,30 @@ test_that("sortByName works as expected", {
   # Make sure atomic vectors work
   expect_identical(sortByName(c(b=1, a=2)), c(a=2, b=1))
   expect_identical(sortByName(c(b=1, a=2, b=3)), c(a=2, b=1, b=3))
+})
+
+test_that("sortByName gives expected sort order using `radix` method", {
+  skip_on_cran()
+
+  # without UTF-8
+  items <- list("aa"=1, "bb"=2, "AA"=5, "BB"=6, "a_"=7, "b_"=8, "_A"=9, "_B"=10)
+  items_expected <- list(AA=5, BB=6, "_A"=9, "_B"=10, a_=7, aa=1, b_=8, bb=2)
+  # sort(names(items), method = "radix")
+  # #> [1] "AA" "BB" "_A" "_B" "a_" "aa" "b_" "bb"
+  # sort(names(items), method = "shell")
+  # #> [1] "_A" "_B" "a_" "aa" "AA" "b_" "bb" "BB"
+  expect_identical(sortByName(items, method = "radix"), items_expected)
+
+  skip_on_os("windows") # windows can't handle UTF-8
+
+  # with UTF-8
+  items <- list("aa"=1, "bb"=2, "åå"=3, "∫∫"=4, "AA"=5, "BB"=6, "a_"=7, "b_"=8, "_A"=9, "_B"=10)
+  items_expected <- list(AA=5, BB=6, "_A"=9, "_B"=10, a_=7, aa=1, b_=8, bb=2, "åå"=3, "∫∫"=4)
+  # sort(name(items), method = "radix")
+  # #> [1] "AA" "BB" "_A" "_B" "a_" "aa" "b_" "bb" "åå" "∫∫"
+  # sort(items, method = "shell")
+  # #> [1] "_A" "_B" "∫∫" "a_" "aa" "AA" "åå" "b_" "bb" "BB"
+  expect_identical(sortByName(items, method = "radix"), items_expected)
 })
 
 test_that("Callbacks fire in predictable order", {
@@ -203,5 +258,74 @@ test_that("Application directories are identified", {
   expect_equal(
     findEnclosingApp(dirname(tests)),
     normalizePath(dirname(tests), winslash = "/")
+  )
+})
+
+test_that("dateYMD works", {
+  expect_identical(dateYMD("2020-01-14"),"2020-01-14")
+  expect_identical(dateYMD("2020/01/14"),"2020-01-14")
+  expect_identical(
+    dateYMD(c("2020-01-14", "2019-11-05")),
+    c("2020-01-14", "2019-11-05")
+  )
+  expect_identical(
+    dateYMD(c("2020/01/14", "2019/11/05")),
+    c("2020-01-14", "2019-11-05")
+  )
+  expect_identical(
+    dateYMD(as.POSIXct("2025-11-09 00:01:59", tz = "Asia/Tokyo")),
+    "2025-11-09"
+  )
+
+  expect_warning(val <- dateYMD(""))
+  expect_identical(val, "")
+
+  expect_warning(val <- dateYMD(c(NA)))
+  expect_identical(val, NA)
+
+  expect_warning(val <- dateYMD(c("", NA)))
+  expect_identical(val, c("", NA))
+
+  # If there are any bad values, the entire thing goes through unchanged
+  expect_warning(val <- dateYMD(c("2019/11/05", NA)))
+  expect_identical(val, c("2019/11/05", NA))
+
+  expect_warning(val <- dateYMD(c("2019/11/05", "")))
+  expect_identical(val, c("2019/11/05", ""))
+})
+
+test_that("quoToFunction handles nested quosures", {
+  quo_inner <- local({
+    x <- 1
+    rlang::quo(x)
+  })
+
+  quo_outer <- rlang::quo(!!quo_inner + 1)
+
+  func <- quoToFunction(quo_outer, "foo")
+  expect_identical(func(), 2)
+})
+
+
+
+test_that("toJSON can set digits using options - default", {
+  withr::local_options(list(shiny.json.digits = NULL))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.141592653589793]"
+  )
+})
+test_that("toJSON can set digits using options - number", {
+  withr::local_options(list(shiny.json.digits = 4))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.1416]"
+  )
+})
+test_that("toJSON can set digits using options - asis number", {
+  withr::local_options(list(shiny.json.digits = I(4)))
+  expect_equal(
+    as.character(toJSON(pi)),
+    "[3.142]"
   )
 })

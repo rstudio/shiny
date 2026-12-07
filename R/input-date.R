@@ -105,7 +105,7 @@ dateInput <- function(inputId, label, value = NULL, min = NULL, max = NULL,
 
   tags$div(id = inputId,
     class = "shiny-date-input form-group shiny-input-container",
-    style = if (!is.null(width)) paste0("width: ", validateCssUnit(width), ";"),
+    style = css(width = validateCssUnit(width)),
 
     shinyInputLabel(inputId, label),
     tags$input(type = "text",
@@ -122,47 +122,68 @@ dateInput <- function(inputId, label, value = NULL, min = NULL, max = NULL,
                `data-max-date` = max,
                `data-initial-date` = value,
                `data-date-autoclose` = if (autoclose) "true" else "false",
-               `data-date-dates-disabled` =
-                   # Ensure NULL is not sent as `{}` but as 'null'
-                   jsonlite::toJSON(datesdisabled, null = 'null'),
+               # Not `data-date-*`: bootstrap-datepicker would parse it with the display
+               # `format`. Handled in date.ts instead, like min/max (#4281).
+               `data-dates-disabled` =
+                   if (!is.null(datesdisabled)) jsonlite::toJSON(datesdisabled),
                `data-date-days-of-week-disabled` =
                    jsonlite::toJSON(daysofweekdisabled, null = 'null')
     ),
-    datePickerDependencies()
+    datePickerDependency()
   )
 }
 
-datePickerDependencies <- function() {
-  cssFile <- datePickerCssFile()
-  version <- "1.9.0"
 
+datePickerDependency <- function(theme) {
   list(
     htmlDependency(
-      name = "bootstrap-datepicker-css",
-      version = version,
-      src = cssFile$src,
-      stylesheet = cssFile$stylesheet
-    ),
-    htmlDependency(
       name = "bootstrap-datepicker-js",
-      version = version,
-      src = c(href = "shared/datepicker"),
-      script = "js/bootstrap-datepicker.min.js",
+      version = version_bs_date_picker,
+      src = "www/shared/datepicker",
+      package = "shiny",
+      script = datePickerScripts(),
       # Need to enable noConflict mode. See #1346.
       head = "<script>(function() {
         var datepicker = $.fn.datepicker.noConflict();
         $.fn.bsDatepicker = datepicker;
       })();
      </script>"
-    )
+    ),
+    bslib::bs_dependency_defer(datePickerCSS)
   )
 }
 
-datePickerCssFile <- function() {
-  if (!useBsTheme()) {
-    return(list(src = c(href = "shared/datepicker"), stylesheet = "css/bootstrap-datepicker3.min.css"))
+datePickerScripts <- function() {
+  if (isTRUE(get_devmode_option("shiny.minified", TRUE))) {
+    # The minified file bundles every locale
+    return("js/bootstrap-datepicker.min.js")
   }
-  scss <- system.file(package = "shiny", "www", "shared", "datepicker", "scss", "build3.scss")
-  outFile <- bootstrapSass(sass::sass_file(scss), basename = "bootstrap-datepicker-")
-  list(src = c(file = dirname(outFile)), stylesheet = basename(outFile))
+  locales <- dir(system_file("www/shared/datepicker/js/locales", package = "shiny"))
+  c("js/bootstrap-datepicker.js", file.path("js/locales", locales))
+}
+
+datePickerSass <- function() {
+  sass::sass_file(
+    system_file(package = "shiny", "www/shared/datepicker/scss/build3.scss")
+  )
+}
+
+datePickerCSS <- function(theme) {
+  if (!is_bs_theme(theme)) {
+    return(htmlDependency(
+      name = "bootstrap-datepicker-css",
+      version = version_bs_date_picker,
+      src = "www/shared/datepicker",
+      package = "shiny",
+      stylesheet = "css/bootstrap-datepicker3.min.css"
+    ))
+  }
+
+  bslib::bs_dependency(
+    input = datePickerSass(),
+    theme = theme,
+    name = "bootstrap-datepicker",
+    version = version_bs_date_picker,
+    cache_key_extra = get_package_version("shiny")
+  )
 }

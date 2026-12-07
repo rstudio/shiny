@@ -76,8 +76,10 @@ Progress <- R6Class(
       min = 0, max = 1,
       style = getShinyOption("progress.style", default = "notification"))
     {
+      if (is.null(session))
+        rlang::abort("Can only use Progress$new() inside a Shiny app")
       if (is.null(session$progressStack))
-        stop("'session' is not a ShinySession object.")
+        rlang::abort("`session` is not a ShinySession object.")
 
       private$session <- session
       private$id <- createUniqueId(8)
@@ -206,7 +208,7 @@ Progress <- R6Class(
 #' @param expr The work to be done. This expression should contain calls to
 #'   [setProgress()] or [incProgress()].
 #' @param min The value that represents the starting point of the progress bar.
-#'   Must be less tham `max`. Default is 0.
+#'   Must be less than `max`. Default is 0.
 #' @param max The value that represents the end of the progress bar. Must be
 #'   greater than `min`. Default is 1.
 #' @param amount For `incProgress`, the amount to increment the status bar.

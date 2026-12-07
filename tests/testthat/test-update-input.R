@@ -1,5 +1,3 @@
-context("Update input controls")
-
 test_that("Radio buttons and checkboxes work with modules", {
   createModuleSession <- function(moduleId) {
     session <- as.environment(list(
@@ -8,6 +6,7 @@ test_that("Radio buttons and checkboxes work with modules", {
         session$lastInputMessage = list(id = inputId, message = message)
       }
     ))
+    class(session) <- "ShinySession"
     session
   }
 
@@ -16,22 +15,99 @@ test_that("Radio buttons and checkboxes work with modules", {
   updateRadioButtons(sessA, "test1", label = "Label", choices = letters[1:5])
   resultA <- sessA$lastInputMessage
 
-  expect_equal("test1", resultA$id)
-  expect_equal("Label", resultA$message$label)
-  expect_equal("a", resultA$message$value)
-  expect_true(grepl('"modA-test1"', resultA$message$options))
-  expect_false(grepl('"test1"', resultA$message$options))
-
+  expect_equal(resultA$id, "test1")
+  expect_equal(as.character(resultA$message$label$html), "Label")
+  expect_equal(resultA$message$value, "a")
+  expect_match(resultA$message$options, '"modA-test1"')
+  expect_no_match(resultA$message$options, '"test1"')
 
   sessB <- createModuleSession("modB")
 
-  updateCheckboxGroupInput(sessB, "test2", label = "Label", choices = LETTERS[1:5])
+  updateCheckboxGroupInput(sessB, "test2", label = icon("eye"), choices = LETTERS[1:5])
   resultB <- sessB$lastInputMessage
 
-  expect_equal("test2", resultB$id)
-  expect_equal("Label", resultB$message$label)
+  expect_equal(resultB$id, "test2")
+  expect_length(resultB$message$label, 2)
+  expect_s3_class(resultB$message$label$html, "html")
   expect_null(resultB$message$value)
-  expect_true(grepl('"modB-test2"', resultB$message$options))
-  expect_false(grepl('"test2"', resultB$message$options))
+  expect_match(resultB$message$options, '"modB-test2"')
+  expect_no_match(resultB$message$options, '"test2"')
+})
 
+test_that("updateSelectizeInput(server = TRUE) selects the bookmarked value", {
+  createSession <- function(query, moduleId = NULL) {
+    session <- as.environment(list(
+      ns = NS(moduleId),
+      restoreContext = RestoreContext$new(query),
+      registerDataObj = function(name, data, filterFunc) {
+        session$lastData <- data
+        "url"
+      },
+      sendInputMessage = function(inputId, message) {
+        session$lastInputMessage <- message
+      }
+    ))
+    class(session) <- "ShinySession"
+    session
+  }
+  choices <- c("Day", "Week", "Month")
+  query <- paste0(
+    "?_inputs_",
+    "&single=", URLencode('"Week"', reserved = TRUE),
+    "&multi=", URLencode('["Week","Month"]', reserved = TRUE),
+    "&m-x=", URLencode('"Month"', reserved = TRUE),
+    "&bad=5"
+  )
+
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Week")
+  expect_equal(attr(session$lastData, "selected_value"), "Week")
+
+  updateSelectizeInput(session, "multi", choices = choices, server = TRUE)
+  expect_equal(session$lastInputMessage$value, c("Week", "Month"))
+
+  # An explicit `selected` wins over the bookmarked value
+  updateSelectizeInput(session, "single", choices = choices, selected = "Day", server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Day")
+
+  # Values that aren't character are ignored
+  updateSelectizeInput(session, "bad", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # Not restoring: nothing is selected
+  updateSelectizeInput(session, "other", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # Module input ids are namespaced
+  modSession <- createSession(query, "m")
+  updateSelectizeInput(modSession, "x", choices = choices, server = TRUE)
+  expect_equal(modSession$lastInputMessage$value, "Month")
+
+  # A bookmarked value that is no longer a choice is dropped
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = c("Day", "Month"), server = TRUE)
+  expect_null(session$lastInputMessage$value)
+  updateSelectizeInput(session, "multi", choices = c("Day", "Month"), server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Month")
+
+  # Nested choices (optgroups) are matched too
+  session <- createSession(query)
+  updateSelectizeInput(
+    session, "single", choices = list(a = c("Day", "Week"), b = "Month"), server = TRUE
+  )
+  expect_equal(session$lastInputMessage$value, "Week")
+
+  # After the first flush, the restored value is used up
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  session$restoreContext$flushPending()
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # ... even if it was never read during the first flush
+  session <- createSession(query)
+  session$restoreContext$flushPending()
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
 })

@@ -4,9 +4,20 @@
 \alias{textAreaInput}
 \title{Create a textarea input control}
 \usage{
-textAreaInput(inputId, label, value = "", width = NULL,
-  height = NULL, cols = NULL, rows = NULL, placeholder = NULL,
-  resize = NULL)
+textAreaInput(
+  inputId,
+  label,
+  value = "",
+  width = NULL,
+  height = NULL,
+  cols = NULL,
+  rows = NULL,
+  placeholder = NULL,
+  resize = NULL,
+  ...,
+  autoresize = FALSE,
+  updateOn = c("change", "blur")
+)
 }
 \arguments{
 \item{inputId}{The \code{input} slot that will be used to access the value.}
@@ -32,12 +43,24 @@ If the \code{height} argument is specified, \code{height} will take precedence i
 browser's rendering.}
 
 \item{placeholder}{A character string giving the user a hint as to what can
-be entered into the control. Internet Explorer 8 and 9 do not support this
-option.}
+be entered into the control.}
 
 \item{resize}{Which directions the textarea box can be resized. Can be one of
 \code{"both"}, \code{"none"}, \code{"vertical"}, and \code{"horizontal"}. The default, \code{NULL},
 will use the client browser's default setting for resizing textareas.}
+
+\item{...}{Ignored, included to require named arguments and for future
+feature expansion.}
+
+\item{autoresize}{If \code{TRUE}, the textarea will automatically resize to fit
+the input text.}
+
+\item{updateOn}{A character vector specifying when the input should be
+updated. Options are \code{"change"} (default) and \code{"blur"}. Use \code{"change"} to
+update the input immediately whenever the value changes. Use \code{"blur"}to
+delay the input update until the input loses focus (the user moves away
+from the input), or when Enter is pressed (or Cmd/Ctrl + Enter for
+\code{\link[=textAreaInput]{textAreaInput()}}).}
 }
 \value{
 A textarea input control that can be added to a UI definition.
@@ -45,6 +68,12 @@ A textarea input control that can be added to a UI definition.
 \description{
 Create a textarea input control for entry of unstructured text values.
 }
+\section{Server value}{
+
+A character string of the text input. The default value is \code{""}
+unless \code{value} is provided.
+}
+
 \examples{
 ## Only run examples in interactive R sessions
 if (interactive()) {
@@ -59,17 +88,25 @@ server <- function(input, output) {
 shinyApp(ui, server)
 
 }
+
 }
 \seealso{
 \code{\link[=updateTextAreaInput]{updateTextAreaInput()}}
 
-Other input elements: \code{\link{actionButton}},
-  \code{\link{checkboxGroupInput}},
-  \code{\link{checkboxInput}}, \code{\link{dateInput}},
-  \code{\link{dateRangeInput}}, \code{\link{fileInput}},
-  \code{\link{numericInput}}, \code{\link{passwordInput}},
-  \code{\link{radioButtons}}, \code{\link{selectInput}},
-  \code{\link{sliderInput}}, \code{\link{submitButton}},
-  \code{\link{textInput}}, \code{\link{varSelectInput}}
+Other input elements:
+\code{\link[=actionButton]{actionButton()}},
+\code{\link[=checkboxGroupInput]{checkboxGroupInput()}},
+\code{\link[=checkboxInput]{checkboxInput()}},
+\code{\link[=dateInput]{dateInput()}},
+\code{\link[=dateRangeInput]{dateRangeInput()}},
+\code{\link[=fileInput]{fileInput()}},
+\code{\link[=numericInput]{numericInput()}},
+\code{\link[=passwordInput]{passwordInput()}},
+\code{\link[=radioButtons]{radioButtons()}},
+\code{\link[=selectInput]{selectInput()}},
+\code{\link[=sliderInput]{sliderInput()}},
+\code{\link[=submitButton]{submitButton()}},
+\code{\link[=textInput]{textInput()}},
+\code{\link[=varSelectInput]{varSelectInput()}}
 }
 \concept{input elements}

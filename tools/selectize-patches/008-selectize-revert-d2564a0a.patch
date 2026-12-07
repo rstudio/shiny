@@ -1,0 +1,20 @@
+diff --git a/inst/www/shared/selectize/js/selectize.js b/inst/www/shared/selectize/js/selectize.js
+index 767f45e1c..a902fae5b 100644
+--- a/inst/www/shared/selectize/js/selectize.js
++++ b/inst/www/shared/selectize/js/selectize.js
+@@ -1064,14 +1064,8 @@ $.extend(Selectize.prototype, {
+       self.ignoreHover = self.settings.ignoreHover;
+ 		});
+ 
+-    var inputPlaceholder = $('<div></div>');
+-		var inputChildren = $input.children().detach();
+-
+-    $input.replaceWith(inputPlaceholder);
+-    inputPlaceholder.replaceWith($input);
+-
+     this.revertSettings = {
+-			$children : inputChildren,
++			$children : $input.children().detach(),
+ 			tabindex  : $input.attr('tabindex')
+ 		};
+ 

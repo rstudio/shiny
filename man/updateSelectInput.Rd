@@ -7,21 +7,45 @@
 \alias{updateVarSelectizeInput}
 \title{Change the value of a select input on the client}
 \usage{
-updateSelectInput(session, inputId, label = NULL, choices = NULL,
-  selected = NULL)
+updateSelectInput(
+  session = getDefaultReactiveDomain(),
+  inputId,
+  label = NULL,
+  choices = NULL,
+  selected = NULL
+)
 
-updateSelectizeInput(session, inputId, label = NULL, choices = NULL,
-  selected = NULL, options = list(), server = FALSE)
+updateSelectizeInput(
+  session = getDefaultReactiveDomain(),
+  inputId,
+  label = NULL,
+  choices = NULL,
+  selected = NULL,
+  options = list(),
+  server = FALSE
+)
 
-updateVarSelectInput(session, inputId, label = NULL, data = NULL,
-  selected = NULL)
+updateVarSelectInput(
+  session = getDefaultReactiveDomain(),
+  inputId,
+  label = NULL,
+  data = NULL,
+  selected = NULL
+)
 
-updateVarSelectizeInput(session, inputId, label = NULL, data = NULL,
-  selected = NULL, options = list(), server = FALSE)
+updateVarSelectizeInput(
+  session = getDefaultReactiveDomain(),
+  inputId,
+  label = NULL,
+  data = NULL,
+  selected = NULL,
+  options = list(),
+  server = FALSE
+)
 }
 \arguments{
 \item{session}{The \code{session} object passed to function given to
-\code{shinyServer}.}
+\code{shinyServer}. Default is \code{getDefaultReactiveDomain()}.}
 
 \item{inputId}{The id of the input object.}
 
@@ -30,16 +54,15 @@ updateVarSelectizeInput(session, inputId, label = NULL, data = NULL,
 \item{choices}{List of values to select from. If elements of the list are
 named, then that name --- rather than the value --- is displayed to the
 user. It's also possible to group related inputs by providing a named list
-whose elements are (either named or unnamed) lists, vectors, or factors. In this
-case, the outermost names will be used as the group labels (leveraging the
-\code{<optgroup>} HTML tag) for the elements in the respective sublist. See the
-example section for a small demo of this feature.}
+whose elements are (either named or unnamed) lists, vectors, or factors. In
+this case, the outermost names will be used as the group labels (leveraging
+the \verb{<optgroup>} HTML tag) for the elements in the respective sublist. See
+the example section for a small demo of this feature.}
 
-\item{selected}{The initially selected value (or multiple values if
-\code{multiple = TRUE}). If not specified then defaults to the first value
-for single-select lists and no values for multiple select lists.}
+\item{selected}{The initially selected value (or multiple values if \code{multiple = TRUE}). If not specified then defaults to the first value for
+single-select lists and no values for multiple select lists.}
 
-\item{options}{A list of options. See the documentation of \pkg{selectize.js}
+\item{options}{A list of options. See the documentation of \pkg{selectize.js}(\url{https://selectize.dev/docs/usage})
 for possible options (character option values inside \code{\link[base:I]{base::I()}} will
 be treated as literal JavaScript code; see \code{\link[=renderDataTable]{renderDataTable()}}
 for details).}
@@ -47,7 +70,10 @@ for details).}
 \item{server}{whether to store \code{choices} on the server side, and load
 the select options dynamically on searching, instead of writing all
 \code{choices} into the page at once (i.e., only use the client-side
-version of \pkg{selectize.js})}
+version of \pkg{selectize.js}). When \code{server = TRUE}, \code{selected = NULL},
+and the session is restoring a bookmark, the bookmarked value is selected
+if it is one of the \code{choices}. This only applies during the session's
+first reactive flush.}
 
 \item{data}{A data frame. Used to retrieve the column names as choices for a \code{\link[=selectInput]{selectInput()}}}
 }

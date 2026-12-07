@@ -167,7 +167,7 @@ as the page loads; the function you provide to
 \code{sendCustomMessage} is called on the server.
 }
 \item{sendBinaryMessage(type, message)}{
-Similar to sendCustomMessage, but the message must be a raw vector.
+Similar to \code{sendCustomMessage}, but the message must be a raw vector.
 The registration method on the client is the same as for other custom messages:
 \code{Shiny.addCustomMessageHandler(type, function(message){...})}. The
 message argument on the client will be an

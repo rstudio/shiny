@@ -4,6 +4,8 @@
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 
+* When several inputs change at once, such as from `Shiny.setInputValue()` calls in a loop, Shiny now sends them to the server in one message. Before, it also sent one empty message per extra input, each of which made the server run a full update cycle. (thanks @LeonidasZhak, #4436, #4438)
+
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)
 
 * Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)

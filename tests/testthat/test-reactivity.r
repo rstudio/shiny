@@ -150,6 +150,15 @@ test_that("reactiveValues() has useful print method", {
   })
 })
 
+test_that("format() of reactiveValues() matches print() without a warning (#3045)", {
+  x <- reactiveValues(x = 1, y = 2, .z = 3)
+  expect_identical(
+    isolate(format(x)),
+    c("<ReactiveValues>", "  Values:    .z, x, y", "  Readonly:  FALSE")
+  )
+  expect_identical(trimws(capture.output(print(x)), "right"), isolate(format(x)))
+})
+
 # Test for overreactivity. funcB has an indirect dependency on valueA (via
 # funcA) and also a direct dependency on valueA. When valueA changes, funcB
 # should only execute once.
@@ -543,6 +552,9 @@ test_that("names() and reactiveValuesToList()", {
     reactiveValuesToList(values, all.names = TRUE)
   })
 
+  # format() takes a dependency on all values, including hidden ones
+  fmtDep <- observe(format(values))
+
   # names() returns all names
   expect_setequal(isolate(names(values)), c(".B", "A"))
   # Assigning names fails
@@ -556,6 +568,7 @@ test_that("names() and reactiveValuesToList()", {
   expect_equal(execCount(depNames), 1)
   expect_equal(execCount(depValues), 1)
   expect_equal(execCount(depAllValues), 1)
+  expect_equal(execCount(fmtDep), 1)
 
   # Update existing variable
   values$A <- 2
@@ -563,6 +576,7 @@ test_that("names() and reactiveValuesToList()", {
   expect_equal(execCount(depNames), 1)
   expect_equal(execCount(depValues), 2)
   expect_equal(execCount(depAllValues), 2)
+  expect_equal(execCount(fmtDep), 2)
 
   # Update existing hidden variable
   values$.B <- 3
@@ -570,6 +584,7 @@ test_that("names() and reactiveValuesToList()", {
   expect_equal(execCount(depNames), 1)
   expect_equal(execCount(depValues), 2)
   expect_equal(execCount(depAllValues), 3)
+  expect_equal(execCount(fmtDep), 3)
 
   # Add new variable
   values$C <- 1

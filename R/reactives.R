@@ -821,12 +821,22 @@ maybeAddReactiveValuesOtel <- function(x) {
   enable_otel_reactive_values(x)
 }
 
+# format() takes a reactive dependency on all the values, so it can be used
+# from reactive code. print() is for debugging at the console, so it doesn't.
+#' @export
+format.reactivevalues <- function(x, ...) {
+  reactiveValuesToList(x, all.names = TRUE)
+  impl <- .subset2(x, "impl")
+  c(
+    "<ReactiveValues>",
+    paste0("  Values:    ", paste0(impl$.values$keys(sort = TRUE), collapse = ", ")),
+    paste0("  Readonly:  ", .subset2(x, "readonly"))
+  )
+}
+
 #' @export
 print.reactivevalues <- function(x, ...) {
-  impl <- .subset2(x, "impl")
-  cat_line("<ReactiveValues>")
-  cat_line("  Values:   ", paste0(impl$.values$keys(sort = TRUE), collapse = ", "))
-  cat_line("  Readonly: ", .subset2(x, "readonly"))
+  cat_line(isolate(format(x)))
 }
 
 #' Checks whether an object is a reactivevalues object

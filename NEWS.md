@@ -2,6 +2,8 @@
 
 ## Bug fixes
 
+* `format()` on a `reactiveValues()` object no longer warns that `as.list.reactivevalues` is deprecated. It now returns the same summary that `print()` shows. (thanks @tdeenes, #3045, #3051)
+
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)

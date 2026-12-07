@@ -11,7 +11,8 @@ updateNumericInput(
   value = NULL,
   min = NULL,
   max = NULL,
-  step = NULL
+  step = NULL,
+  placeholder = NULL
 )
 }
 \arguments{
@@ -29,6 +30,9 @@ updateNumericInput(
 \item{max}{Maximum allowed value}
 
 \item{step}{Interval to use when stepping between min and max}
+
+\item{placeholder}{A character string giving the user a hint as to what can
+be entered into the control.}
 }
 \description{
 Change the value of a number input on the client

@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## New features
+
+* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341)
+
 ## Bug fixes
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)

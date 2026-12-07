@@ -159,6 +159,10 @@ RestoreContext <- R6Class("RestoreContext",
     # this message as a notification on the client.
     initErrorMessage = NULL,
 
+    # This is set to TRUE the first time `flushPending()` is called. For a
+    # session's restore context, that is the end of the first reactive flush.
+    flushed = FALSE,
+
     # This is a RestoreInputSet for input values. This is a key-value store with
     # some special handling.
     input = NULL,
@@ -233,6 +237,7 @@ RestoreContext <- R6Class("RestoreContext",
     # This should be called before a restore context is popped off the stack.
     flushPending = function() {
       self$input$flushPending()
+      self$flushed <- TRUE
     },
 
 

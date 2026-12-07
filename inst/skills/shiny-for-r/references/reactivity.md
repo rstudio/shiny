@@ -140,7 +140,7 @@ dependencies on everything they read.
 data <- reactivePoll(
   intervalMillis = 1000,
   session = session,
-  checkFunc = function() file.info(log_path)$mtime[1],
+  checkFunc = function() file.mtime(log_path),
   valueFunc = function() read.csv(log_path)
 )
 ```

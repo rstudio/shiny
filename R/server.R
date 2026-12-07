@@ -494,7 +494,7 @@ startHttpuvApp <- function(appObj, port, host, quiet) {
 # function should normally be called in a \code{while(TRUE)} loop.
 serviceApp <- function(
   # rely on lazy evaluation for maximum efficiency
-  timeout = max(1, min(maxTimeout, timerCallbacks$timeToNextEvent(), later::next_op_secs()))
+  timeout = max(1, min(maxTimeout, timerCallbacks$timeToNextEvent(), later::next_op_secs() * 1000))
 ) {
   timerCallbacks$executeElapsed()
 

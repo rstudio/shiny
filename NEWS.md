@@ -2,6 +2,14 @@
 
 ## Bug fixes
 
+* `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
+
+* On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)
+
+* Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
+ 
+* The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).
+
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
 
 * `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)

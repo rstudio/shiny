@@ -11,7 +11,11 @@ updateQueryString(
 )
 }
 \arguments{
-\item{queryString}{The new query string to show in the location bar.}
+\item{queryString}{The new query string to show in the location bar. To
+remove the query string (and hash) entirely, use \code{mode = "replace"} and
+pass the app's path, \code{session$clientData$url_pathname}. Don't use \code{"/"}:
+it points the location bar at the root of the server, which is not the
+app when the app is hosted under a subpath.}
 
 \item{mode}{When the query string is updated, should the current history
 entry be replaced (default), or should a new history entry be pushed onto

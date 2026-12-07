@@ -2,7 +2,7 @@
 
 ## New features
 
-* App authors can now customize the gray-out overlay shown when the client disconnects, by including a `<template id="shiny-disconnected-overlay-template">` element in their UI. Its contents are copied into the overlay instead of leaving it empty, e.g. `tags$template(id = "shiny-disconnected-overlay-template", tags$div("Lost connection to the server."))`. (thanks @dseynaev, #3365)
+* App authors can now customize the gray-out overlay shown when the client disconnects, by including a `<template id="shiny-disconnected-overlay-template">` element in their UI. Its contents are copied into the overlay instead of leaving it empty, e.g. `tags$template(id = "shiny-disconnected-overlay-template", tags$div("Lost connection to the server."))`. (thanks @dseynaev, #3365, #4502)
 
 ## Bug fixes
 

@@ -70,7 +70,10 @@ for details).}
 \item{server}{whether to store \code{choices} on the server side, and load
 the select options dynamically on searching, instead of writing all
 \code{choices} into the page at once (i.e., only use the client-side
-version of \pkg{selectize.js})}
+version of \pkg{selectize.js}). When \code{server = TRUE}, \code{selected = NULL},
+and the session is restoring a bookmark, the bookmarked value is selected
+if it is one of the \code{choices}. This only applies during the session's
+first reactive flush.}
 
 \item{data}{A data frame. Used to retrieve the column names as choices for a \code{\link[=selectInput]{selectInput()}}}
 }

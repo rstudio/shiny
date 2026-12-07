@@ -159,6 +159,10 @@ RestoreContext <- R6Class("RestoreContext",
     # this message as a notification on the client.
     initErrorMessage = NULL,
 
+    # This is set to TRUE the first time `flushPending()` is called. For a
+    # session's restore context, that is the end of the first reactive flush.
+    flushed = FALSE,
+
     # This is a RestoreInputSet for input values. This is a key-value store with
     # some special handling.
     input = NULL,
@@ -233,6 +237,7 @@ RestoreContext <- R6Class("RestoreContext",
     # This should be called before a restore context is popped off the stack.
     flushPending = function() {
       self$input$flushPending()
+      self$flushed <- TRUE
     },
 
 
@@ -529,8 +534,8 @@ restoreInput <- function(id, default) {
 #' Update URL in browser's location bar
 #'
 #' This function updates the client browser's query string in the location bar.
-#' It typically is called from an observer. Note that this will not work in
-#' Internet Explorer 9 and below.
+#' It typically is called from an observer. Note that this requires a browser
+#' with History API support (`history.pushState` / `history.replaceState`).
 #'
 #' For `mode = "push"`, only three updates are currently allowed:
 #' \enumerate{
@@ -543,8 +548,8 @@ restoreInput <- function(id, default) {
 #' In other words, if `mode = "push"`, the `queryString` must start
 #' with either `?` or with `#`.
 #'
-#' A technical curiosity: under the hood, this function is calling the HTML5
-#' history API (which is where the names for the `mode` argument come from).
+#' A technical curiosity: under the hood, this function is calling the History
+#' API (which is where the names for the `mode` argument come from).
 #' When `mode = "replace"`, the function called is
 #' `window.history.replaceState(null, null, queryString)`.
 #' When `mode = "push"`, the function called is

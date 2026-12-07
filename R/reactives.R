@@ -65,6 +65,53 @@ Dependents <- R6Class(
   )
 )
 
+# Is this domain being torn down because its client went away, as opposed to an
+# explicit `session$destroy(namespace)` on a still-running session?
+isClosedDomain <- function(domain) {
+  !is.null(domain) &&
+    is.function(domain$isClosed) &&
+    isTRUE(domain$isClosed())
+}
+
+# Helper to create an onDestroy wrapper closure that only captures the weakref,
+# avoiding accidental strong references to `self`/`private` from the enclosing
+# initialize() environment.
+make_weak_destroy_wrapper <- function(wr, domain = NULL) {
+  # force() is critical: without it, `wr` is a promise that retains a reference
+  # to the calling environment (e.g., initialize()), which holds `self` strongly.
+  # Forcing the promise replaces it with the evaluated value, breaking the
+  # reference chain and allowing the weakref key to be GC'd.
+  force(wr)
+  force(domain)
+  function() {
+    # A whole-session close is not a destroy. Every consumer in the session is
+    # already gone (observers are destroyed via onEnded, outputs are suspended,
+    # and flushes are skipped once closed), so the reactive is left intact and
+    # reclaimed by ordinary garbage collection. Tearing it down here would
+    # instead poison async work that outlives the socket -- an ExtendedTask
+    # settling after a page refresh, a later() callback, an httr2 continuation
+    # -- with an unavoidable, racy `shiny.destroyed.error`.
+    if (isClosedDomain(domain)) {
+      return()
+    }
+    obj <- rlang::wref_key(wr)
+    if (!is.null(obj)) {
+      obj$destroy()
+    }
+  }
+}
+
+destroyedReactiveError <- function(label = NULL) {
+  msg <- if (!is.null(label) && nzchar(label)) {
+    paste0("Can't access reactive `", label, "`; its module session has been destroyed")
+  } else {
+    "Can't access reactive; its module session has been destroyed"
+  }
+  structure(
+    class = c("shiny.destroyed.error", "error", "condition"),
+    list(message = msg)
+  )
+}
 
 # ReactiveVal ---------------------------------------------------------------
 
@@ -76,7 +123,9 @@ ReactiveVal <- R6Class(
     value = NULL,
     label = NULL,
     frozen = FALSE,
-    dependents = NULL
+    dependents = NULL,
+    .destroyed = FALSE,
+    .destroyHandle = NULL
   ),
   public = list(
     .isRecordingOtel = FALSE, # Needs to be set by Shiny
@@ -93,8 +142,14 @@ ReactiveVal <- R6Class(
       domain <- getDefaultReactiveDomain()
       rLog$define(private$reactId, value, private$label, type = "reactiveVal", domain)
       .otelLabel <<- otel_log_label_set_reactive_val(private$label, domain = domain)
+
+      if (!is.null(domain) && is.function(domain$onDestroy)) {
+        wr <- rlang::new_weakref(key = self)
+        private$.destroyHandle <- domain$onDestroy(make_weak_destroy_wrapper(wr, domain))
+      }
     },
     get = function() {
+      if (private$.destroyed) stop(destroyedReactiveError(private$label))
       private$dependents$register()
 
       if (private$frozen)
@@ -103,6 +158,7 @@ ReactiveVal <- R6Class(
       private$value
     },
     set = function(value) {
+      if (private$.destroyed) stop(destroyedReactiveError(private$label))
       if (identical(private$value, value)) {
         return(invisible(FALSE))
       }
@@ -134,6 +190,19 @@ ReactiveVal <- R6Class(
     },
     isFrozen = function() {
       private$frozen
+    },
+    # TODO: Add an exported S3 function (e.g., destroyReactive(x)) to destroy
+    # individual reactive objects. See spec for details.
+    destroy = function() {
+      if (private$.destroyed) return(invisible())
+      private$.destroyed <- TRUE
+      if (is.function(private$.destroyHandle)) {
+        private$.destroyHandle()
+        private$.destroyHandle <- NULL
+      }
+      private$dependents$invalidate(log = FALSE)
+      private$value <- NULL
+      invisible()
     },
     format = function(...) {
       # capture.output(print()) is necessary because format() doesn't
@@ -304,20 +373,23 @@ rassignSrcrefToLabel <- function(
   if (is.null(srcfile))
     return(defaultLabel)
 
-  if (is.null(srcfile$lines))
+  src <- getSrcfileLines(srcfile, srcref)
+  lines <- src$lines
+  line_num <- src$line_num
+
+  if (is.null(lines))
     return(defaultLabel)
 
-  lines <- srcfile$lines
   # When pasting at the Console, srcfile$lines is not split
   if (length(lines) == 1) {
     lines <- strsplit(lines, "\n")[[1]]
   }
 
-  if (length(lines) < srcref[1]) {
+  if (length(lines) < line_num) {
     return(defaultLabel)
   }
 
-  firstLine <- substring(lines[srcref[1]], srcref[2] - 1)
+  firstLine <- substring(lines[line_num], srcref[2] - 1)
 
   m <- regexec(
     # Require the first assignment within the line
@@ -368,6 +440,8 @@ ReactiveValues <- R6Class(
 
     .isRecordingOtel = FALSE, # Needs to be set by Shiny
     .otelAttrs = NULL, # Needs to be set by Shiny
+    .destroyed = FALSE,
+    .destroyHandle = NULL,
 
 
     initialize = function(
@@ -384,9 +458,16 @@ ReactiveValues <- R6Class(
       .allValuesDeps <<- Dependents$new(reactId = rLog$asListAllIdStr(.reactId))
       .valuesDeps <<- Dependents$new(reactId = rLog$asListIdStr(.reactId))
       .dedupe <<- dedupe
+
+      domain <- getDefaultReactiveDomain()
+      if (!is.null(domain) && is.function(domain$onDestroy)) {
+        wr <- rlang::new_weakref(key = self)
+        .destroyHandle <<- domain$onDestroy(make_weak_destroy_wrapper(wr, domain))
+      }
     },
 
     get = function(key) {
+      if (.destroyed) stop(destroyedReactiveError(.label))
       # get value right away to use for logging
       keyValue <- .values$get(key)
 
@@ -410,6 +491,7 @@ ReactiveValues <- R6Class(
     },
 
     set = function(key, value, force = FALSE) {
+      if (.destroyed) stop(destroyedReactiveError(.label))
       # if key exists
       #   if it is the same value, return
       #
@@ -582,6 +664,48 @@ ReactiveValues <- R6Class(
       .valuesDeps$register()
 
       return(listValue)
+    },
+
+    destroyByPrefix = function(nsPrefix) {
+      keys <- .values$keys()
+      matching <- keys[startsWith(keys, nsPrefix)]
+      if (length(matching) == 0L) return(invisible())
+
+      for (key in matching) {
+        dep <- .dependents$get(key)
+        if (!is.null(dep)) {
+          dep$invalidate(log = FALSE)
+          .dependents$remove(key)
+        }
+        .values$remove(key)
+        .metadata$remove(key)
+      }
+      .nameOrder <<- setdiff(.nameOrder, matching)
+      .namesDeps$invalidate(log = FALSE)
+      .allValuesDeps$invalidate(log = FALSE)
+      .valuesDeps$invalidate(log = FALSE)
+      invisible()
+    },
+
+    destroy = function() {
+      if (.destroyed) return(invisible())
+      .destroyed <<- TRUE
+      if (is.function(.destroyHandle)) {
+        .destroyHandle()
+        .destroyHandle <<- NULL
+      }
+      for (key in .dependents$keys()) {
+        dep <- .dependents$get(key)
+        if (!is.null(dep)) dep$invalidate(log = FALSE)
+      }
+      .namesDeps$invalidate(log = FALSE)
+      .allValuesDeps$invalidate(log = FALSE)
+      .valuesDeps$invalidate(log = FALSE)
+      .dependents <<- Map$new()
+      .values <<- Map$new()
+      .metadata <<- Map$new()
+      .nameOrder <<- character(0)
+      invisible()
     }
 
   )
@@ -917,6 +1041,8 @@ Observable <- R6Class(
     .execCount = integer(0),
     .mostRecentCtxId = character(0),
     .ctx = 'Context',
+    .destroyed = FALSE,
+    .destroyHandle = NULL,
 
     .isRecordingOtel = FALSE, # Needs to be set by Shiny
     .otelLabel = NULL, # Needs to be set by Shiny
@@ -953,8 +1079,14 @@ Observable <- R6Class(
       .mostRecentCtxId <<- ""
       .ctx <<- NULL
       rLog$define(.reactId, .value, .label, type = "observable", .domain)
+
+      if (!is.null(.domain) && is.function(.domain$onDestroy)) {
+        wr <- rlang::new_weakref(key = self)
+        .destroyHandle <<- .domain$onDestroy(make_weak_destroy_wrapper(wr, .domain))
+      }
     },
     getValue = function() {
+      if (.destroyed) stop(destroyedReactiveError(.label))
       .dependents$register()
 
       if (.invalidated || .running) {
@@ -971,6 +1103,22 @@ Observable <- R6Class(
         .value
       else
         invisible(.value)
+    },
+    destroy = function() {
+      if (.destroyed) return(invisible())
+      .destroyed <<- TRUE
+      if (is.function(.destroyHandle)) {
+        .destroyHandle()
+        .destroyHandle <<- NULL
+      }
+      .dependents$invalidate(log = FALSE)
+      .value <<- NULL
+      .error <<- FALSE
+      if (!is.null(.ctx)) {
+        .ctx$invalidate()
+        .ctx <<- NULL
+      }
+      invisible()
     },
     format = function() {
       simpleExprToFunction(fn_body(.origFunc), "reactive")
@@ -1058,7 +1206,7 @@ Observable <- R6Class(
 #' marked as invalidated. In this way, invalidations ripple through the
 #' expressions that depend on each other.
 #'
-#' See the [Shiny tutorial](https://shiny.rstudio.com/tutorial/) for
+#' See the [Shiny tutorial](https://shiny.posit.co/tutorial/) for
 #' more information about reactive expressions.
 #'
 #' @param x For `is.reactive()`, an object to test. For `reactive()`, an
@@ -1160,20 +1308,23 @@ rexprSrcrefToLabel <- function(srcref, defaultLabel, fnName) {
   if (is.null(srcfile))
     return(defaultLabel)
 
-  if (is.null(srcfile$lines))
+  src <- getSrcfileLines(srcfile, srcref)
+  lines <- src$lines
+  line_num <- src$line_num
+
+  if (is.null(lines))
     return(defaultLabel)
 
-  lines <- srcfile$lines
   # When pasting at the Console, srcfile$lines is not split
   if (length(lines) == 1) {
     lines <- strsplit(lines, "\n")[[1]]
   }
 
-  if (length(lines) < srcref[1]) {
+  if (length(lines) < line_num) {
     return(defaultLabel)
   }
 
-  firstLine <- substring(lines[srcref[1]], 1, srcref[2] - 1)
+  firstLine <- substring(lines[line_num], 1, srcref[2] - 1)
 
   # Require the assignment to be parsed from the start
   m <- regexec(paste0("^(.*)(<<-|<-|=)\\s*", fnName, "\\s*\\($"), firstLine)
@@ -1242,6 +1393,7 @@ Observer <- R6Class(
     # We must unsubscribe when this observer is destroyed, or else
     # the observer cannot be garbage collected until the session ends.
     .autoDestroyHandle = 'ANY',
+    .autoDestroyOnDestroyHandle = NULL,
     .invalidateCallbacks = list(),
     .execCount = integer(0),
     .onResume = 'function',
@@ -1279,6 +1431,7 @@ Observer <- R6Class(
 
       .autoDestroy <<- FALSE
       .autoDestroyHandle <<- NULL
+      .autoDestroyOnDestroyHandle <<- NULL
       setAutoDestroy(autoDestroy)
 
       .reactId <<- nextGlobalReactId()
@@ -1402,12 +1555,19 @@ Observer <- R6Class(
             destroy()
           } else {
             .autoDestroyHandle <<- onReactiveDomainEnded(.domain, .onDomainEnded)
+            if (is.function(.domain$onDestroy)) {
+              wr <- rlang::new_weakref(key = self)
+              .autoDestroyOnDestroyHandle <<- .domain$onDestroy(make_weak_destroy_wrapper(wr, .domain))
+            }
           }
         }
       } else {
         if (!is.null(.autoDestroyHandle))
           .autoDestroyHandle()
         .autoDestroyHandle <<- NULL
+        if (!is.null(.autoDestroyOnDestroyHandle))
+          .autoDestroyOnDestroyHandle()
+        .autoDestroyOnDestroyHandle <<- NULL
       }
 
       invisible(oldValue)
@@ -1446,6 +1606,11 @@ Observer <- R6Class(
         .autoDestroyHandle()
       }
       .autoDestroyHandle <<- NULL
+
+      if (!is.null(.autoDestroyOnDestroyHandle)) {
+        .autoDestroyOnDestroyHandle()
+      }
+      .autoDestroyOnDestroyHandle <<- NULL
 
       if (!is.null(.ctx)) {
         .ctx$invalidate()
@@ -1870,6 +2035,7 @@ invalidateLater <- function(millis, session = getDefaultReactiveDomain()) {
   rLog$invalidateLater(ctx$.reactId, ctx$id, millis, session)
 
   clear_on_ended_callback <- function() {}
+  clear_on_destroy_callback <- function() {}
 
   scheduler <- defineScheduler(session)
 
@@ -1880,6 +2046,7 @@ invalidateLater <- function(millis, session = getDefaultReactiveDomain()) {
     }
 
     clear_on_ended_callback()
+    clear_on_destroy_callback()
 
     if (!session$isClosed()) {
       session$cycleStartAction(function() {
@@ -1897,7 +2064,20 @@ invalidateLater <- function(millis, session = getDefaultReactiveDomain()) {
     # need to deregister the onEnded(timerHandle) callback each time when the
     # scheduled task executes; after the task executes, the timerHandle()
     # function is essentially a no-op, so we can deregister it.
-    clear_on_ended_callback <- session$onEnded(timerHandle)
+    clear_on_ended_callback <- session$onEnded(function() {
+      timerHandle()
+      clear_on_destroy_callback()
+    })
+
+    # Also register with onDestroy so module destroy cancels pending timers.
+    # Cross-deregister: when destroy fires, clean up the onEnded registration
+    # (and vice versa — the timer callback above already clears both).
+    if (is.function(session$onDestroy)) {
+      clear_on_destroy_callback <- session$onDestroy(function() {
+        timerHandle()
+        clear_on_ended_callback()
+      })
+    }
   }
 
   invisible()

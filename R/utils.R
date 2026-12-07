@@ -1334,7 +1334,7 @@ checkEncoding <- function(file) {
   # world of consistency (falling back to getOption('encoding') will not help
   # because native.enc is also normally UTF-8 based on *nix)
   if (!isWindows()) return('UTF-8')
-  size <- file.info(file, extra_cols = FALSE)[, 'size']
+  size <- file.size(file)
   if (is.na(size)) stop('Cannot access the file ', file)
   # BOM is 3 bytes, so if the file contains BOM, it must be at least 3 bytes
   if (size < 3L) return('UTF-8')

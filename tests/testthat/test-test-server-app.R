@@ -1,6 +1,3 @@
-library(shiny)
-library(testthat)
-
 test_that("testServer works with dir app", {
   # app.R
   testServer(test_path("..", "test-modules", "06_tabsets"), {
@@ -47,6 +44,7 @@ test_that("runTests works with a dir app that calls modules and uses testServer"
 })
 
 test_that("runTests works with a dir app that calls modules that return reactives and use brushing", {
+  skip_if_not_installed("ggplot2")
   app <- test_path("..", "test-modules", "107_scatterplot")
   run <- testthat::expect_output(
     print(runTests(app)),
@@ -103,4 +101,9 @@ test_that("a Shiny app object with a module inside can be tested", {
 
 test_that("It's an error to pass arguments to a server", {
   expect_error(testServer(test_path("..", "test-modules", "06_tabsets"), {}, args = list(an_arg = 123)))
+})
+
+test_that("testServer() gives a clear error for a function that isn't a server (#4439)", {
+  expect_error(testServer(function() 1, {}), "must be a module server function")
+  expect_error(testServer(function(x) 1, {}), "must be a module server function")
 })

@@ -74,7 +74,7 @@ URL: https://shiny.posit.co/, https://github.com/rstudio/shiny
 BugReports: https://github.com/rstudio/shiny/issues
 Depends:
     methods,
-    R (>= 3.1.2)
+    R (>= 3.2.0)
 Imports:
     bslib (>= 0.6.0),
     cachem (>= 1.1.0),
@@ -122,7 +122,7 @@ Suggests:
     testthat (>= 3.2.1),
     yaml
 Config/Needs/check: shinyjs
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

@@ -88,11 +88,9 @@ applyInputHandler <- function(name, val, shinysession) {
     # Get the function for processing this type of input
     inputHandler <- inputHandlers$get(splitName[[2]])
 
-    val = inputHandler(val, shinysession, inputName)
+    return(inputHandler(val, shinysession, inputName))
 
-  }
-
-  if (is.list(val) && is.null(names(val))) {
+  } else if (is.list(val) && is.null(names(val))) {
     return(unlist(val, recursive = TRUE))
   } else {
     return(val)
@@ -151,8 +149,12 @@ on_load({
     ifelse(is.null(val), NA, val)
   })
 
-  registerInputHandler("shiny.text", function(val, ...){
-    ifelse(val == ".shiny_NA_.", NA_character_, val)
+  # selectInput(keepNA = TRUE) sends NA choices as a sentinel string
+  registerInputHandler("shiny.selectKeepNA", function(val, ...) {
+    val <- unlist(val, recursive = TRUE)
+    if (is.null(val)) return(NULL)
+    val[val == selectNASentinel] <- NA_character_
+    val
   })
 
   registerInputHandler("shiny.password", function(val, shinysession, name) {

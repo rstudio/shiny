@@ -47,9 +47,10 @@ will result in a taller box. Not compatible with \code{selectize=TRUE}.
 Normally, when \code{multiple=FALSE}, a select input will be a drop-down list,
 but when \code{size} is set, it will be a box instead.}
 
-\item{keepNA}{If \code{keepNA = FALSE}, an \code{NA} value in \code{choices} is converted
-to the string "NA" the returned selection. If \code{keepNA = TRUE}, an \code{NA}
-value in \code{choices} is still an \code{NA} in the returned selection.}
+\item{keepNA}{If \code{FALSE} (the default), selecting an \code{NA} choice sets the
+input value to the string \code{"NA"}. If \code{TRUE}, it sets the input value to
+\code{NA_character_}. This does not carry over to choices set later with
+\code{\link[=updateSelectInput]{updateSelectInput()}}.}
 
 \item{...}{Arguments passed to \code{selectInput()}.}
 

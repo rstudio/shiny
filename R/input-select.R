@@ -37,9 +37,10 @@
 #'   will result in a taller box. Not compatible with `selectize=TRUE`.
 #'   Normally, when `multiple=FALSE`, a select input will be a drop-down list,
 #'   but when `size` is set, it will be a box instead.
-#' @param keepNA If `keepNA = FALSE`, an `NA` value in `choices` is converted
-#'   to the string "NA" in the returned selection. If `keepNA = TRUE`, an `NA`
-#'   value in `choices` is still an `NA` in the returned selection.
+#' @param keepNA If `FALSE` (the default), selecting an `NA` choice sets the
+#'   input value to the string `"NA"`. If `TRUE`, it sets the input value to
+#'   `NA_character_`. This does not carry over to choices set later with
+#'   [updateSelectInput()].
 #' @return A select list control that can be added to a UI definition.
 #'
 #' @family input elements
@@ -48,7 +49,7 @@
 #' @examples
 #' ## Only run examples in interactive R sessions
 #' if (interactive()) {
-#'`
+#'
 #' # basic example
 #' shinyApp(
 #'   ui = fluidPage(
@@ -111,6 +112,7 @@ selectInput <- function(inputId, label, choices, selected = NULL,
     id = inputId,
     class = "shiny-input-select",
     class = if (!selectize) "form-control",
+    class = if (keepNA) "shiny-input-select-keepna",
     size = size,
     selectOptions(choices, selected, inputId, selectize, keepNA)
   )
@@ -136,6 +138,10 @@ firstChoice <- function(choices) {
   if (is.list(choice)) firstChoice(choice) else choice
 }
 
+# The <option> value used for an NA choice when `keepNA = TRUE`. The
+# shiny.selectKeepNA input handler turns it back into NA.
+selectNASentinel <- ".shiny_NA_."
+
 # Create tags for each of the options; use <optgroup> if necessary.
 # This returns a HTML string instead of tags for performance reasons.
 selectOptions <- function(choices, selected = NULL, inputId, perfWarning = FALSE, keepNA = FALSE) {
@@ -152,29 +158,18 @@ selectOptions <- function(choices, selected = NULL, inputId, perfWarning = FALSE
       sprintf(
         '<optgroup label="%s">\n%s\n</optgroup>',
         htmlEscape(label, TRUE),
-        selectOptions(choice, selected, inputId, perfWarning)
+        selectOptions(choice, selected, inputId, perfWarning, keepNA)
       )
 
     } else {
       # If single item, just return option string
-      if(is.na(choice) && keepNA)
-      {
-        temp = sprintf(
-          '<option value=%s%s>%s</option>',
-          htmlEscape(".shiny_NA_.", TRUE),
-          if (choice %in% selected) ' selected' else '',
-          htmlEscape(label)
-        )
-      } else
-      {
-        temp = sprintf(
-          '<option value="%s"%s>%s</option>',
-          htmlEscape(choice, TRUE),
-          if (choice %in% selected) ' selected' else '',
-          htmlEscape(label)
-        )
-      }
-      temp
+      value <- if (keepNA && is.na(choice)) selectNASentinel else choice
+      sprintf(
+        '<option value="%s"%s>%s</option>',
+        htmlEscape(value, TRUE),
+        if (choice %in% selected) ' selected' else '',
+        htmlEscape(label)
+      )
     }
   })
 

@@ -33,3 +33,81 @@ test_that("Radio buttons and checkboxes work with modules", {
   expect_match(resultB$message$options, '"modB-test2"')
   expect_no_match(resultB$message$options, '"test2"')
 })
+
+test_that("updateSelectizeInput(server = TRUE) selects the bookmarked value", {
+  createSession <- function(query, moduleId = NULL) {
+    session <- as.environment(list(
+      ns = NS(moduleId),
+      restoreContext = RestoreContext$new(query),
+      registerDataObj = function(name, data, filterFunc) {
+        session$lastData <- data
+        "url"
+      },
+      sendInputMessage = function(inputId, message) {
+        session$lastInputMessage <- message
+      }
+    ))
+    class(session) <- "ShinySession"
+    session
+  }
+  choices <- c("Day", "Week", "Month")
+  query <- paste0(
+    "?_inputs_",
+    "&single=", URLencode('"Week"', reserved = TRUE),
+    "&multi=", URLencode('["Week","Month"]', reserved = TRUE),
+    "&m-x=", URLencode('"Month"', reserved = TRUE),
+    "&bad=5"
+  )
+
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Week")
+  expect_equal(attr(session$lastData, "selected_value"), "Week")
+
+  updateSelectizeInput(session, "multi", choices = choices, server = TRUE)
+  expect_equal(session$lastInputMessage$value, c("Week", "Month"))
+
+  # An explicit `selected` wins over the bookmarked value
+  updateSelectizeInput(session, "single", choices = choices, selected = "Day", server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Day")
+
+  # Values that aren't character are ignored
+  updateSelectizeInput(session, "bad", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # Not restoring: nothing is selected
+  updateSelectizeInput(session, "other", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # Module input ids are namespaced
+  modSession <- createSession(query, "m")
+  updateSelectizeInput(modSession, "x", choices = choices, server = TRUE)
+  expect_equal(modSession$lastInputMessage$value, "Month")
+
+  # A bookmarked value that is no longer a choice is dropped
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = c("Day", "Month"), server = TRUE)
+  expect_null(session$lastInputMessage$value)
+  updateSelectizeInput(session, "multi", choices = c("Day", "Month"), server = TRUE)
+  expect_equal(session$lastInputMessage$value, "Month")
+
+  # Nested choices (optgroups) are matched too
+  session <- createSession(query)
+  updateSelectizeInput(
+    session, "single", choices = list(a = c("Day", "Week"), b = "Month"), server = TRUE
+  )
+  expect_equal(session$lastInputMessage$value, "Week")
+
+  # After the first flush, the restored value is used up
+  session <- createSession(query)
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  session$restoreContext$flushPending()
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+
+  # ... even if it was never read during the first flush
+  session <- createSession(query)
+  session$restoreContext$flushPending()
+  updateSelectizeInput(session, "single", choices = choices, server = TRUE)
+  expect_null(session$lastInputMessage$value)
+})

@@ -13,7 +13,8 @@ selectInput(
   multiple = FALSE,
   selectize = TRUE,
   width = NULL,
-  size = NULL
+  size = NULL,
+  keepNA = FALSE
 )
 
 selectizeInput(inputId, ..., options = NULL, width = NULL)
@@ -45,6 +46,11 @@ see \code{\link[=validateCssUnit]{validateCssUnit()}}.}
 will result in a taller box. Not compatible with \code{selectize=TRUE}.
 Normally, when \code{multiple=FALSE}, a select input will be a drop-down list,
 but when \code{size} is set, it will be a box instead.}
+
+\item{keepNA}{If \code{FALSE} (the default), selecting an \code{NA} choice sets the
+input value to the string \code{"NA"}. If \code{TRUE}, it sets the input value to
+\code{NA_character_}. This does not carry over to choices set later with
+\code{\link[=updateSelectInput]{updateSelectInput()}}.}
 
 \item{...}{Arguments passed to \code{selectInput()}.}
 

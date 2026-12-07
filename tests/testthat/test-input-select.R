@@ -98,3 +98,31 @@ test_that("selectInputUI has a select at an expected location", {
     }
   }
 })
+
+test_that("selectInput(keepNA = TRUE) round-trips NA choices (#2884)", {
+  choices <- list(A = "a", Missing = NA, Group = list(B = "b"))
+
+  html <- format(selectInput("x", "x", choices, keepNA = TRUE))
+  expect_match(html, "shiny-input-select-keepna", fixed = TRUE)
+  expect_equal(lengths(regmatches(html, gregexpr('value=".shiny_NA_."', html, fixed = TRUE))), 1)
+  expect_no_match(html, 'value="NA"', fixed = TRUE)
+
+  # Default behavior is unchanged: NA becomes the string "NA"
+  html_default <- format(selectInput("x", "x", choices))
+  expect_match(html_default, 'value="NA"', fixed = TRUE)
+  expect_no_match(html_default, "keepna", fixed = TRUE)
+
+  handler <- function(val) applyInputHandler("x:shiny.selectKeepNA", val, NULL)
+  expect_identical(handler(".shiny_NA_."), NA_character_)
+  expect_identical(handler("a"), "a")
+  expect_identical(handler(list("a", ".shiny_NA_.")), c("a", NA_character_))
+  expect_null(handler(NULL))
+  # An empty multi-select sends an empty array
+  expect_null(handler(list()))
+})
+
+test_that("plain selectInput() values are not passed through an input handler", {
+  # An empty multi-select sends NULL, which apps check with is.null()
+  expect_null(applyInputHandler("x", NULL, NULL))
+  expect_identical(applyInputHandler("x", list("a", "b"), NULL), c("a", "b"))
+})

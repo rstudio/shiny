@@ -2344,6 +2344,9 @@
     }
     getType(el) {
       const $el = (0, import_jquery19.default)(el);
+      if ($el.hasClass("shiny-input-select-keepna")) {
+        return "shiny.selectKeepNA";
+      }
       if (!$el.hasClass("symbol")) {
         return null;
       }

@@ -61,6 +61,9 @@ class SelectInputBinding extends InputBinding {
   getType(el: HTMLElement): string | null {
     const $el = $(el);
 
+    if ($el.hasClass("shiny-input-select-keepna")) {
+      return "shiny.selectKeepNA";
+    }
     if (!$el.hasClass("symbol")) {
       // default character type
       return null;

@@ -149,6 +149,14 @@ on_load({
     ifelse(is.null(val), NA, val)
   })
 
+  # selectInput(keepNA = TRUE) sends NA choices as a sentinel string
+  registerInputHandler("shiny.selectKeepNA", function(val, ...) {
+    val <- unlist(val, recursive = TRUE)
+    if (is.null(val)) return(NULL)
+    val[val == selectNASentinel] <- NA_character_
+    val
+  })
+
   registerInputHandler("shiny.password", function(val, shinysession, name) {
     # Mark passwords as not serializable
     setSerializer(name, serializerUnserializable)

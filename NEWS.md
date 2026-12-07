@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## New features
+
+* App authors can now customize the gray-out overlay shown when the client disconnects, by including a `<template id="shiny-disconnected-overlay-template">` element in their UI. Its contents are copied into the overlay instead of leaving it empty, e.g. `tags$template(id = "shiny-disconnected-overlay-template", tags$div("Lost connection to the server."))`. (thanks @dseynaev, #3365)
+
 ## Bug fixes
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)

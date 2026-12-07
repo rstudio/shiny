@@ -10,6 +10,8 @@
  
 * The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).
 
+* In showcase mode, the app author's link (`AuthorUrl` in the app's `DESCRIPTION` file) now opens in a new tab instead of navigating away from the app. (thanks @TylerKapushinski, #2519, #2531)
+
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
 
 * `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)
@@ -26,7 +28,6 @@
   find this skill when shiny is attached (#4427).
 
 ## Changes
-* Resolved [#2519](https://github.com/rstudio/shiny/issues/2519): While running the app in showcase mode, clicking the `AuthorUrl` provided in the metadata will now open the window in a new tab instead of navigating away from the application.
 
 * `{watcher}` is now a required dependency and is always used for autoreload
   file watching, so it no longer needs to be installed separately. The old

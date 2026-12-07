@@ -1,13 +1,13 @@
 import $ from "jquery";
-import { InputBinding } from "./inputBinding";
 import {
-  formatDateUTC,
-  updateLabel,
   $escape,
-  parseDate,
+  formatDateUTC,
   hasDefinedProperty,
+  parseDate,
+  updateLabel,
 } from "../../utils";
 import type { NotUndefined } from "../../utils/extraTypes";
+import { InputBinding } from "./inputBinding";
 
 declare global {
   interface JQuery {
@@ -15,10 +15,11 @@ declare global {
     bsDatepicker(methodName: "getUTCDate"): Date;
     // Infinity is not allowed as a literal return type. Using `1e9999` as a placeholder that resolves to Infinity
     // https://github.com/microsoft/TypeScript/issues/32277
-    // eslint-disable-next-line @typescript-eslint/no-loss-of-precision
-    bsDatepicker(methodName: "getStartDate"): Date | -1e9999;
-    // eslint-disable-next-line @typescript-eslint/no-loss-of-precision
-    bsDatepicker(methodName: "getEndDate"): Date | 1e9999;
+
+    bsDatepicker(methodName: "getStartDate"): Date | -1e9999; // eslint-disable-line no-loss-of-precision
+
+    bsDatepicker(methodName: "getEndDate"): Date | 1e9999; // eslint-disable-line no-loss-of-precision
+    bsDatepicker(methodName: "setDatesDisabled", params: Date[]): void;
     bsDatepicker(methodName: string): void;
     bsDatepicker(methodName: string, params: Date | null): void;
   }
@@ -37,24 +38,20 @@ class DateInputBindingBase extends InputBinding {
   }
   getType(el: HTMLElement): string {
     return "shiny.date";
-    el;
+    el; // eslint-disable-line @typescript-eslint/no-unused-expressions
   }
   subscribe(el: HTMLElement, callback: (x: boolean) => void): void {
-    $(el).on(
-      "keyup.dateInputBinding input.dateInputBinding",
-      // event: Event
-      function () {
-        // Use normal debouncing policy when typing
-        callback(true);
-      }
-    );
+    // Don't update when in the middle of typing; listening on keyup or input
+    // tends to send spurious values to the server, based on unpredictable
+    // browser-dependant interpretation of partially-typed date strings.
     $(el).on(
       "changeDate.dateInputBinding change.dateInputBinding",
       // event: Event
       function () {
         // Send immediately when clicked
+        // Or if typing, when enter pressed or focus lost
         callback(false);
-      }
+      },
     );
   }
   unsubscribe(el: HTMLElement): void {
@@ -70,8 +67,8 @@ class DateInputBindingBase extends InputBinding {
 
   setValue(el: HTMLElement, data: unknown): void {
     throw "not implemented";
-    el;
-    data;
+    el; // eslint-disable-line @typescript-eslint/no-unused-expressions
+    data; // eslint-disable-line @typescript-eslint/no-unused-expressions
   }
   initialize(el: HTMLElement): void {
     const $input = $(el).find("input");
@@ -81,6 +78,16 @@ class DateInputBindingBase extends InputBinding {
     // does not carry timezone information, so we should call _floorDateTime()
     // on Dates as soon as possible so that we know we're always working with
     // consistent objects.
+
+    // Disabled dates always use yyyy-mm-dd format (like min-date and max-date
+    // below), instead of bootstrap-datepicker's built-in support for
+    // data-date-dates-disabled, which parses strings using the display format
+    // (#4281). This must run before setValue(): setDatesDisabled() calls
+    // update(), which re-parses the input's text with the display format and
+    // misreads 2-digit years (eternicode/bootstrap-datepicker#2010).
+    if ($input.data("dates-disabled") !== undefined) {
+      this._setDatesDisabled($input[0], $input.data("dates-disabled"));
+    }
 
     let date = $input.data("initial-date");
     // If initial_date is null, set to current date
@@ -190,6 +197,23 @@ class DateInputBindingBase extends InputBinding {
       $(el).bsDatepicker("setUTCDate", curValue);
     }
   }
+  // Given an array of unambiguous date strings and/or Date objects, disable
+  // those dates on the datepicker. null/undefined entries are dropped.
+  protected _setDatesDisabled(
+    el: HTMLElement,
+    dates: Array<Date | string | null | undefined> | null,
+  ): void {
+    if (!dates) {
+      $(el).bsDatepicker("setDatesDisabled", []);
+      return;
+    }
+
+    const parsedDates = dates
+      .map((date) => (date == null ? null : this._newDate(date)))
+      .filter((date): date is Date => date !== null);
+
+    $(el).bsDatepicker("setDatesDisabled", parsedDates);
+  }
   // Given a date string of format yyyy-mm-dd, return a Date object with
   // that date at 12AM UTC.
   // If date is a Date object, return it unchanged.
@@ -296,19 +320,22 @@ class DateInputBinding extends DateInputBindingBase {
       startview: startview,
     };
   }
-  receiveMessage(el: HTMLElement, data: DateReceiveMessageData): void {
+  async receiveMessage(
+    el: HTMLElement,
+    data: DateReceiveMessageData,
+  ): Promise<void> {
     const $input = $(el).find("input");
 
-    updateLabel(data.label, this._getLabelNode(el));
+    await updateLabel(data.label, this._getLabelNode(el));
 
-    if (hasDefinedProperty(data, "min")) this._setMin($input[0], data.min);
+    if (hasDefinedProperty(data, "min")) this._setMin($input[0], data.min!);
 
-    if (hasDefinedProperty(data, "max")) this._setMax($input[0], data.max);
+    if (hasDefinedProperty(data, "max")) this._setMax($input[0], data.max!);
 
     // Must set value only after min and max have been set. If new value is
     // outside the bounds of the previous min/max, then the result will be a
     // blank input.
-    if (hasDefinedProperty(data, "value")) this.setValue(el, data.value);
+    if (hasDefinedProperty(data, "value")) this.setValue(el, data.value!);
 
     $(el).trigger("change");
   }

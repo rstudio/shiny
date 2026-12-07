@@ -1,15 +1,15 @@
-/// <reference types="bootstrap-datepicker" />
 import { InputBinding } from "./inputBinding";
 declare global {
     interface JQuery {
         bsDatepicker(methodName: "getUTCDate"): Date;
         bsDatepicker(methodName: "getStartDate"): Date | -1e9999;
         bsDatepicker(methodName: "getEndDate"): Date | 1e9999;
+        bsDatepicker(methodName: "setDatesDisabled", params: Date[]): void;
         bsDatepicker(methodName: string): void;
         bsDatepicker(methodName: string, params: Date | null): void;
     }
 }
-declare type DateReceiveMessageData = {
+type DateReceiveMessageData = {
     label: string;
     min?: Date | null;
     max?: Date | null;
@@ -33,6 +33,7 @@ declare class DateInputBindingBase extends InputBinding {
     }): string;
     protected _setMin(el: HTMLElement, date: Date | null): void;
     protected _setMax(el: HTMLElement, date: Date | null): void;
+    protected _setDatesDisabled(el: HTMLElement, dates: Array<Date | string | null | undefined> | null): void;
     protected _newDate(date: Date | never | string): Date | null;
     protected _floorDateTime(date: Date): Date;
     protected _dateAsUTC(date: Date): Date;
@@ -52,7 +53,7 @@ declare class DateInputBinding extends DateInputBindingBase {
         format: string;
         startview: DatepickerViewModes;
     };
-    receiveMessage(el: HTMLElement, data: DateReceiveMessageData): void;
+    receiveMessage(el: HTMLElement, data: DateReceiveMessageData): Promise<void>;
 }
 export { DateInputBinding, DateInputBindingBase };
 export type { DateReceiveMessageData };

@@ -8,7 +8,7 @@ NULL
 #' prebuilt widgets make it possible to build beautiful, responsive, and
 #' powerful applications with minimal effort.
 #'
-#' The Shiny tutorial at <https://shiny.rstudio.com/tutorial/> explains
+#' The Shiny tutorial at <https://shiny.posit.co/tutorial/> explains
 #' the framework in depth, walks you through building a simple application, and
 #' includes extensive annotated examples.
 #'
@@ -16,8 +16,7 @@ NULL
 #'
 #' @name shiny-package
 #' @aliases shiny
-#' @docType package
-NULL
+"_PACKAGE"
 
 createUniqueId <- function(bytes, prefix = "", suffix = "") {
   withPrivateSeed({
@@ -33,8 +32,12 @@ createUniqueId <- function(bytes, prefix = "", suffix = "") {
 }
 
 toJSON <- function(x, ...,  dataframe = "columns", null = "null", na = "null",
-  auto_unbox = TRUE, digits = getOption("shiny.json.digits", 16),
-  use_signif = TRUE, force = TRUE, POSIXt = "ISO8601", UTC = TRUE,
+  auto_unbox = TRUE,
+  # Shiny has had a legacy value of 16 significant digits
+  # We can use `I(16)` mixed with the default behavior in jsonlite's `use_signif=`
+  # https://github.com/jeroen/jsonlite/commit/728efa9
+  digits = getOption("shiny.json.digits", I(16)), use_signif = is(digits, "AsIs"),
+  force = TRUE, POSIXt = "ISO8601", UTC = TRUE,
   rownames = FALSE, keep_vec_names = TRUE, strict_atomic = TRUE) {
 
   if (strict_atomic) {
@@ -142,6 +145,44 @@ workerId <- local({
 #'   explicitly namespaced for the current module, `session$ns("name")`
 #'   will return the fully-qualified ID.
 #' }
+#' \item{onDestroy(callback)}{
+#'   Registers a callback to be invoked when the session scope ends.
+#'   Returns a function that can be called to unregister the callback.
+#'   For the root session, callbacks are invoked when the session closes,
+#'   after `session$onEnded()` callbacks. Note, `session$destroy()` is not
+#'   allowed for root sessions. For module session proxies, callbacks are
+#'   invoked when `session$destroy()` is called.
+#'
+#'   Closing a session is not the same as destroying a scope. `destroy()`
+#'   tears down the scope's reactive values and expressions, so reading one
+#'   afterwards is an error. When a session closes, they are instead left
+#'   readable at their last value and reclaimed by garbage collection, so
+#'   async work that outlives the connection (for example an [ExtendedTask]
+#'   that settles after the user refreshes the page) does not error.
+#' }
+#' \item{destroy(namespace = NULL)}{
+#'   Destroys a module session scope (and any descendant scopes) by invoking
+#'   all registered `onDestroy()` callbacks. An explicit `destroy()` cleans up
+#'   all reactive values, observers, and reactive expressions created within
+#'   that scope (and any descendant scopes). A session *close* is gentler with
+#'   reactives -- see `onDestroy()` above.
+#'
+#'   Called with no `namespace` on a module session proxy (e.g. the `session`
+#'   inside [moduleServer()]), it destroys that module's own scope. Called
+#'   with a `namespace`, it destroys the child module scope of that `namespace` — this is
+#'   how a parent tears down a module it added, using the same namespace it used to
+#'   insert the UI:
+#'
+#'   ```
+#'   removeUI(selector = "#editor")
+#'   session$destroy("editor")
+#'   ```
+#'
+#'   On the root session a `namespace` is required; `session$destroy()` with no
+#'   `namespace` is an error. The root session ends via `close()`, which is not
+#'   a destroy: observers are torn down, but reactive values and expressions
+#'   are left readable at their last value.
+#' }
 #' \item{onEnded(callback)}{
 #'   Synonym for `onSessionEnded`.
 #' }
@@ -211,7 +252,7 @@ workerId <- local({
 #'   Sends a custom message to the web page. `type` must be a
 #'   single-element character vector giving the type of message, while
 #'   `message` can be any jsonlite-encodable value. Custom messages
-#'   have no meaning to Shiny itself; they are used soley to convey information
+#'   have no meaning to Shiny itself; they are used solely to convey information
 #'   to custom JavaScript logic in the browser. You can do this by adding
 #'   JavaScript code to the browser that calls
 #'   \code{Shiny.addCustomMessageHandler(type, function(message){...})}
@@ -283,6 +324,78 @@ workerId <- local({
 #'   A reactive read of the current [bootstrapLib()] theme.
 #' }
 #'
+#' @section Destroying a module:
+#' Every reactive object (values, expressions, observers) is **scoped** to the
+#' session in which it was created. Destroying a module session tears down only
+#' the objects in that scope; the parent session and sibling modules are
+#' unaffected. This scoping is what makes modules safe to add and remove
+#' dynamically — without it, destroying one module could leak callbacks or
+#' invalidate reactive objects that belong to another part of the app.
+#'
+#' The parent that inserted the module's UI under a `namespace` can tear it down by
+#' that same `namespace`, without the module having to hand anything back:
+#'
+#' ```
+#' # In the parent server: insert, then later remove and destroy by namespace
+#' observeEvent(input$add, {
+#'   insertUI("#container", ui = myModuleUI("editor"))
+#'   myModuleServer("editor")
+#' })
+#' observeEvent(input$remove, {
+#'   removeUI(selector = "#editor")
+#'   session$destroy("editor")
+#' })
+#' ```
+#'
+#' Inside the module, `session$destroy()` (with no `namespace`) destroys the module's
+#' own scope. A module can expose this as a handle for callers that need to
+#' trigger teardown from somewhere that doesn't have the parent session or
+#' `namespace` (see the data ownership section below for an example).
+#'
+#' @section Module data ownership:
+#' The key rule: **data that must outlive a module should live outside it.**
+#' A reactive value created inside a module is destroyed when that module's
+#' scope is destroyed with `session$destroy()`. A reactive value created in the
+#' caller's scope and passed in survives destruction.
+#'
+#' Returning a reactive value from a module works when the module lives for
+#' the entire session. However, if you plan to call `session$destroy()`, the
+#' returned value will be destroyed and can no longer be read:
+#'
+#' ```
+#' myModuleServer <- function(id) {
+#'   moduleServer(id, function(input, output, session) {
+#'     result <- reactiveVal(0)
+#'     # ... update result ...
+#'     list(result = result, destroy = session$destroy)
+#'   })
+#' }
+#'
+#' mod <- myModuleServer("editor")
+#' mod$destroy()
+#' mod$result()
+#' #> Error: Can't access reactive; its module session has been destroyed
+#' ```
+#'
+#' Instead, pass a reactive value **into** the module. The value lives in
+#' the caller's scope and survives destruction:
+#'
+#' ```
+#' myModuleServer <- function(id, result) {
+#'   moduleServer(id, function(input, output, session) {
+#'     observeEvent(input$save, {
+#'       result(input$data)
+#'     })
+#'   })
+#' }
+#'
+#' # Caller creates and owns the value
+#' saved_data <- reactiveVal(NULL)
+#' myModuleServer("editor", result = saved_data)
+#' # saved_data is still valid after the module is destroyed
+#' ```
+#'
+#' @seealso [moduleServer()], [removeUI()]
 #' @name session
 NULL
 
@@ -290,7 +403,7 @@ NULL
 #'
 #' The `NS` function creates namespaced IDs out of bare IDs, by joining
 #' them using `ns.sep` as the delimiter. It is intended for use in Shiny
-#' modules. See <https://shiny.rstudio.com/articles/modules.html>.
+#' modules. See <https://shiny.posit.co/articles/modules.html>.
 #'
 #' Shiny applications use IDs to identify inputs and outputs. These IDs must be
 #' unique within an application, as accidentally using the same input/output ID
@@ -307,7 +420,7 @@ NULL
 #' @param id The id string to be namespaced (optional).
 #' @return If `id` is missing, returns a function that expects an id string
 #'   as its only argument and returns that id with the namespace prepended.
-#' @seealso <https://shiny.rstudio.com/articles/modules.html>
+#' @seealso <https://shiny.posit.co/articles/modules.html>
 #' @export
 NS <- function(namespace, id = NULL) {
   if (length(namespace) == 0)
@@ -335,6 +448,73 @@ NS <- function(namespace, id = NULL) {
 #' @export
 ns.sep <- "-"
 
+# Sentinel key under which root-level (non-namespaced) destroy callbacks are
+# stored. It must be a non-zero-length character string because it is used as a
+# fastmap key, and fastmap disallows "" (and NA) keys. The leading dots also
+# keep it from colliding with a real module namespace (which `makeScope()`
+# additionally guards against).
+destroyNsRoot <- "..root"
+
+# Validate a module `namespace` and return it. A character vector (as accepted
+# by `NS()`) is first joined with `ns.sep`. A namespace must be a single,
+# non-empty, non-NA string and may not be the reserved sentinel. When
+# `allow_root = TRUE` (e.g. `makeScope()`), the root scope -- a length-0
+# `NULL` / `character(0)` -- is also accepted; the destroy entry points pass
+# `allow_root = FALSE` because a child scope must be named explicitly.
+validateNamespace <- function(namespace, allow_root = FALSE) {
+  if (allow_root && length(namespace) == 0) {
+    return(invisible(namespace))
+  }
+  if (is.character(namespace) && length(namespace) > 1L && !anyNA(namespace)) {
+    namespace <- paste(namespace, collapse = ns.sep)
+  }
+  if (!is.character(namespace) || length(namespace) != 1L || is.na(namespace) || !nzchar(namespace)) {
+    stop(
+      "Invalid `namespace`: ",
+      encodeString(paste0(format(namespace), collapse = ", "), quote = '"'),
+      ". A module namespace must be a non-empty, non-NA string; use `NULL` for the root scope.",
+      call. = FALSE
+    )
+  }
+  if (identical(namespace, destroyNsRoot)) {
+    stop(
+      "The module namespace '", destroyNsRoot,
+      "' is reserved for internal use.",
+      call. = FALSE
+    )
+  }
+  invisible(namespace)
+}
+
+# Invoke and remove the destroy callbacks in `callbacksByNs` (a fastmap of
+# namespace -> Callbacks) for `namespace` and its children, or for all
+# namespaces when `namespace` is the root (length 0). Deepest namespaces run
+# first; the root sentinel runs last. Shared by `ShinySession` and
+# `MockShinySession`; each then cleans up its own per-namespace state.
+runDestroyCallbacks <- function(callbacksByNs, namespace) {
+  matching <- callbacksByNs$keys()
+  if (length(namespace) > 0) {
+    matching <- matching[
+      matching == namespace | startsWith(matching, paste0(namespace, ns.sep))
+    ]
+  }
+  if (length(matching) == 0L) {
+    return(invisible())
+  }
+
+  depths <- nchar(gsub(paste0("[^", ns.sep, "]"), "", matching))
+  isRootSentinel <- matching == destroyNsRoot
+  matching <- matching[order(-depths, isRootSentinel, matching)]
+
+  for (ns in matching) {
+    cbs <- callbacksByNs$get(ns)
+    if (!is.null(cbs)) {
+      cbs$invoke(onError = printError)
+    }
+    callbacksByNs$remove(ns)
+  }
+  invisible()
+}
 
 #' @include utils.R
 ShinySession <- R6Class(
@@ -356,15 +536,18 @@ ShinySession <- R6Class(
     .clientData = 'ANY', # Internal ReactiveValues object for other data sent from the client
     busyCount = 0L, # Number of observer callbacks that are pending. When 0, we are idle
     closedCallbacks = 'Callbacks',
+    destroyCallbacksByNs = 'Map',
     flushCallbacks = 'Callbacks',
     flushedCallbacks = 'Callbacks',
     inputReceivedCallbacks = 'Callbacks',
+    unhandledErrorCallbacks = 'Callbacks',
     bookmarkCallbacks = 'Callbacks',
     bookmarkedCallbacks = 'Callbacks',
     restoreCallbacks = 'Callbacks',
     restoredCallbacks = 'Callbacks',
     bookmarkExclude = character(0),  # Names of inputs to exclude from bookmarking
     getBookmarkExcludeFuns = list(),
+    getBookmarkExcludeFunsNextId = 0L,
     timingRecorder = 'ShinyServerTimingRecorder',
 
     testMode = FALSE,                # Are we running in test mode?
@@ -424,7 +607,7 @@ ShinySession <- R6Class(
         stop("Nested calls to withCurrentOutput() are not allowed.")
       }
 
-      promises::with_promise_domain(
+      with_promise_domain(
         createVarPromiseDomain(private, "currentOutputName", name),
         expr
       )
@@ -459,8 +642,12 @@ ShinySession <- R6Class(
     # object because the return values of the functions are needed, but
     # Callback$invoke() discards return values.
     registerBookmarkExclude = function(fun) {
-      len <- length(private$getBookmarkExcludeFuns) + 1
-      private$getBookmarkExcludeFuns[[len]] <- fun
+      private$getBookmarkExcludeFunsNextId <- private$getBookmarkExcludeFunsNextId + 1L
+      id <- as.character(private$getBookmarkExcludeFunsNextId)
+      private$getBookmarkExcludeFuns[[id]] <- fun
+      function() {
+        private$getBookmarkExcludeFuns[[id]] <- NULL
+      }
     },
 
     # Save output values and errors. This is only used for testing mode.
@@ -625,7 +812,7 @@ ShinySession <- R6Class(
             saveRDS(values, tmpfile)
             on.exit(unlink(tmpfile), add = TRUE)
 
-            content <- readBin(tmpfile, "raw", n = file.info(tmpfile)$size)
+            content <- readBin(tmpfile, "raw", n = file.size(tmpfile))
             httpResponse(200, "application/octet-stream", content)
 
           } else {
@@ -686,6 +873,76 @@ ShinySession <- R6Class(
       }
 
       invisible()
+    },
+
+    destroyNsKey = function(ns) {
+      # The root scope (length 0: `NULL` or `character(0)`) maps to the sentinel
+      # key; fastmap can't use an empty-string key.
+      if (length(ns) == 0) destroyNsRoot else ns
+    },
+
+    getOrCreateDestroyCallbacks = function(ns) {
+      key <- private$destroyNsKey(ns)
+      if (!private$destroyCallbacksByNs$containsKey(key)) {
+        private$destroyCallbacksByNs$set(key, Callbacks$new())
+      }
+      private$destroyCallbacksByNs$get(key)
+    },
+    invokeDestroyCallbacks = function(namespace = NULL, allowRoot = FALSE) {
+      isRoot <- length(namespace) == 0
+      # Root-scope destroy callbacks are only dispatched from `close()`
+      # (allowRoot = TRUE), where the reactives themselves are left intact.
+      if (isRoot && !allowRoot) {
+        stop(
+          "`$destroy()` cannot be called on the root ShinySession without a `namespace`. Pass a module `namespace` to tear down that scope (e.g. `session$destroy(\"my_module\")`), or call `close()` to end the whole session (which is not a destroy: reactive values and expressions stay readable).",
+          call. = FALSE
+        )
+      }
+
+      nsPrefix <- namespace
+      runDestroyCallbacks(private$destroyCallbacksByNs, nsPrefix)
+
+      # Clean up inputs and clientData for matched namespaces
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        private$.input$destroyByPrefix(nsPrefixWithSep)
+        private$.clientData$destroyByPrefix(nsPrefixWithSep)
+        # Output-related clientData uses "output_<ns>-..." naming
+        private$.clientData$destroyByPrefix(paste0("output_", nsPrefixWithSep))
+      }
+
+      # Clean up outputs for matched namespaces
+      outputNames <- rlang::names2(private$.outputs)
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        matchingOutputs <- outputNames[startsWith(outputNames, nsPrefixWithSep)]
+      } else {
+        matchingOutputs <- outputNames
+      }
+      for (outName in matchingOutputs) {
+        if (!is.null(private$.outputs[[outName]])) {
+          private$.outputs[[outName]]$destroy()
+        }
+        private$.outputs[[outName]] <- NULL
+        private$.outputOptions[[outName]] <- NULL
+        private$invalidatedOutputValues$remove(outName)
+        private$invalidatedOutputErrors$remove(outName)
+      }
+
+      # Clean up dynamic routes
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        downloadNames <- self$downloads$keys()
+        for (name in downloadNames[startsWith(downloadNames, nsPrefixWithSep)]) {
+          self$downloads$remove(name)
+        }
+        fileNames <- self$files$keys()
+        for (name in fileNames[startsWith(fileNames, nsPrefixWithSep)]) {
+          self$files$remove(name)
+        }
+      }
+
+      invisible()
     }
   ),
   public = list(
@@ -717,9 +974,11 @@ ShinySession <- R6Class(
       private$invalidatedOutputErrors <- Map$new()
       private$fileUploadContext <- FileUploadContext$new()
       private$closedCallbacks <- Callbacks$new()
+      private$destroyCallbacksByNs <- Map$new()
       private$flushCallbacks <- Callbacks$new()
       private$flushedCallbacks <- Callbacks$new()
       private$inputReceivedCallbacks <- Callbacks$new()
+      private$unhandledErrorCallbacks <- Callbacks$new()
       private$.input      <- ReactiveValues$new(dedupe = FALSE, label = "input")
       private$.clientData <- ReactiveValues$new(dedupe = TRUE, label = "clientData")
       private$timingRecorder <- ShinyServerTimingRecorder$new()
@@ -799,7 +1058,11 @@ ShinySession <- R6Class(
       self
     },
     makeScope = function(namespace) {
+      namespace <- validateNamespace(namespace, allow_root = TRUE)
       ns <- NS(namespace)
+      # The scope's own namespace, captured because the proxy `destroy()` below
+      # has a `namespace` parameter that would otherwise shadow it.
+      selfNamespace <- namespace
 
       # Private items for this scope. Can't be part of the scope object because
       # `$<-.session_proxy` doesn't allow assignment on overidden names.
@@ -866,22 +1129,39 @@ ShinySession <- R6Class(
             c(dots, quoted_ = TRUE, env_ = env_),
             quote = TRUE
           )
+        },
+
+        onDestroy = function(callback) {
+          private$getOrCreateDestroyCallbacks(namespace)$register(callback)
+        },
+        destroy = function(namespace = NULL) {
+          if (length(namespace) == 0) {
+            # Tear down this scope itself.
+            private$invokeDestroyCallbacks(selfNamespace)
+          } else {
+            # Tear down a named child scope.
+            namespace <- validateNamespace(namespace)
+            self$makeScope(ns(namespace))$destroy()
+          }
         }
       )
 
       # Given a char vector, return a logical vector indicating which of those
-      # strings are names of things in the namespace.
+      # strings are names of things in the namespace. For the root scope (a
+      # length-0 namespace) everything is in scope, since there is no prefix.
       filterNamespace <- function(x) {
+        if (length(namespace) == 0) return(rep_len(TRUE, length(x)))
         nsString <- paste0(namespace, ns.sep)
         substr(x, 1, nchar(nsString)) == nsString
       }
 
       # Given a char vector of namespaced names, return a char vector of corresponding
-      # names with namespace prefix removed.
+      # names with namespace prefix removed. The root scope has no prefix to strip.
       unNamespace <- function(x) {
         if (!all(filterNamespace(x))) {
           stop("x contains strings(s) that do not have namespace prefix ", namespace)
         }
+        if (length(namespace) == 0) return(x)
 
         nsString <- paste0(namespace, ns.sep)
         substring(x, nchar(nsString) + 1)
@@ -909,7 +1189,9 @@ ShinySession <- R6Class(
           scopeState$values[[scopedName]] <- state$values[[origName]]
         })
 
-        if (!is.null(state$dir)) {
+        # The root scope shares the top-level bookmark dir; only a real
+        # (non-empty) namespace gets a subdir.
+        if (!is.null(state$dir) && length(namespace) > 0) {
           dir <- file.path(state$dir, namespace)
           if (dirExists(dir))
             scopeState$dir <- dir
@@ -921,20 +1203,25 @@ ShinySession <- R6Class(
       # When scope is created, register these bookmarking callbacks on the main
       # session object. They will invoke the scope's own callbacks, if any are
       # present.
-      self$onBookmark(function(state) {
+      unsub_bookmark <- self$onBookmark(function(state) {
         # Exit if no user-defined callbacks.
         if (bookmarkCallbacks$count() == 0)
           return()
 
         scopeState <- ShinySaveState$new(scope$input, scope$getBookmarkExclude())
 
-        # Create subdir for this scope
+        # Create subdir for this scope. The root scope (length-0 namespace)
+        # shares the top-level dir rather than getting its own subdir.
         if (!is.null(state$dir)) {
-          scopeState$dir <- file.path(state$dir, namespace)
-          if (!dirExists(scopeState$dir)) {
-            res <- dir.create(scopeState$dir)
-            if (res == FALSE) {
-              stop("Error creating subdirectory for scope ", namespace)
+          if (length(namespace) == 0) {
+            scopeState$dir <- state$dir
+          } else {
+            scopeState$dir <- file.path(state$dir, namespace)
+            if (!dirExists(scopeState$dir)) {
+              res <- dir.create(scopeState$dir)
+              if (res == FALSE) {
+                stop("Error creating subdirectory for scope ", namespace)
+              }
             }
           }
         }
@@ -955,7 +1242,7 @@ ShinySession <- R6Class(
         }
       })
 
-      self$onRestore(function(state) {
+      unsub_restore <- self$onRestore(function(state) {
         # Exit if no user-defined callbacks.
         if (restoreCallbacks$count() == 0)
           return()
@@ -965,7 +1252,7 @@ ShinySession <- R6Class(
         restoreCallbacks$invoke(scopeState)
       })
 
-      self$onRestored(function(state) {
+      unsub_restored <- self$onRestored(function(state) {
         # Exit if no user-defined callbacks.
         if (restoredCallbacks$count() == 0)
           return()
@@ -976,9 +1263,23 @@ ShinySession <- R6Class(
       })
 
       # Returns the excluded names with the scope's ns prefix on them.
-      private$registerBookmarkExclude(function() {
+      unsub_exclude <- private$registerBookmarkExclude(function() {
         excluded <- scope$getBookmarkExclude()
         ns(excluded)
+      })
+
+      # Clean up bookmark registrations when this scope is destroyed
+      scope$onDestroy(function() {
+        if (is.function(unsub_bookmark)) unsub_bookmark()
+        if (is.function(unsub_restore)) unsub_restore()
+        if (is.function(unsub_restored)) unsub_restored()
+        if (is.function(unsub_exclude)) unsub_exclude()
+
+        # Reset local var states just in case, even though they won't be used anymore
+        unsub_bookmark <<- NULL
+        unsub_restore <<- NULL
+        unsub_restored <<- NULL
+        unsub_exclude <<- NULL
       })
 
       scope
@@ -1035,13 +1336,72 @@ ShinySession <- R6Class(
       "Synonym for onSessionEnded"
       return(self$onSessionEnded(endedCallback))
     },
+    onDestroy = function(callback) {
+      "Registers a callback to be invoked when the session scope is destroyed
+      via `destroy()`, and when the session itself closes. Returns a function
+      that can be called to unregister the callback. For module sessions, use
+      this to register cleanup logic that runs when the module's UI is removed
+      and `session$destroy()` is called.
+
+      Note that closing a session is not the same as destroying a scope. An
+      explicit `destroy()` tears down the scope's reactive values and
+      expressions, so reading one afterwards is an error. On close, they are
+      left readable at their last value and reclaimed by garbage collection,
+      so async work that outlives the connection does not error."
+      private$getOrCreateDestroyCallbacks(NULL)$register(callback)
+    },
+    destroy = function(namespace = NULL) {
+      "Destroys a module session scope, cleaning up its reactive state and
+      invoking its `onDestroy()` callbacks. `namespace` must be a non-empty,
+      non-NA string naming a child module scope; `session$destroy(namespace)`
+      tears that scope down. The root scope is the absence of a namespace --
+      `NULL` (the default) or `character(0)` -- and cannot be destroyed this
+      way: calling `destroy()` with no `namespace` on the root session is an
+      error. The root session ends via `close()`, which is not a destroy --
+      observers are torn down, but reactive values and expressions are left
+      readable at their last value."
+      if (length(namespace) == 0) {
+        stop(
+          "`$destroy()` cannot be called on the root ShinySession without a `namespace`. Pass a module `namespace` to tear down that scope (e.g. `session$destroy(\"my_module\")`), or call `close()` to end the whole session (which is not a destroy: reactive values and expressions stay readable).",
+          call. = FALSE
+        )
+      }
+      namespace <- validateNamespace(namespace)
+      self$makeScope(namespace)$destroy()
+    },
     onInputReceived = function(callback) {
       "Registers the given callback to be invoked when the session receives
       new data from the client."
       return(private$inputReceivedCallbacks$register(callback))
     },
-    unhandledError = function(e) {
-      self$close()
+    onUnhandledError = function(callback) {
+      "Registers the callback to be invoked when an unhandled error occurs."
+      return(private$unhandledErrorCallbacks$register(callback))
+    },
+    unhandledError = function(e, close = TRUE) {
+      "Call the global and session unhandled error handlers and then close the
+       session if the error is fatal."
+      if (close) {
+        class(e) <- c("shiny.error.fatal", class(e))
+      }
+
+      # For fatal errors, always log.
+      # For non-fatal errors, only log if we haven't seen this error before.
+      if (close || !has_seen_otel_exception(e)) {
+        otel_log(
+          if (close) "Fatal error" else "Unhandled error",
+          severity = if (close) "fatal" else "error",
+          attributes = otel::as_attributes(list(
+            session.id = self$token,
+            error = get_otel_error_obj(e)
+          ))
+        )
+      }
+
+      private$unhandledErrorCallbacks$invoke(e, onError = printError)
+      .globals$onUnhandledErrorCallbacks$invoke(e, onError = printError)
+
+      if (close) self$close()
     },
     close = function() {
       if (!self$closed) {
@@ -1055,8 +1415,11 @@ ShinySession <- R6Class(
       }
       # ..stacktraceon matches with the top-level ..stacktraceoff..
       withReactiveDomain(self, {
-        private$closedCallbacks$invoke(onError = printError, ..stacktraceon = TRUE)
+        otel_span_session_end(domain = self, {
+          private$closedCallbacks$invoke(onError = printError, ..stacktraceon = TRUE)
+        })
       })
+      private$invokeDestroyCallbacks(allowRoot = TRUE)
     },
     isClosed = function() {
       return(self$closed)
@@ -1077,9 +1440,9 @@ ShinySession <- R6Class(
 
     defineOutput = function(name, func, label) {
       "Binds an output generating function to this name. The function can either
-      take no parameters, or have named parameters for \\code{name} and
-      \\code{shinysession} (in the future this list may expand, so it is a good idea
-      to also include \\code{...} in your function signature)."
+      take no parameters, or have named parameters for `name` and
+      `shinysession` (in the future this list may expand, so it is a good idea
+      to also include `...` in your function signature)."
 
       # jcheng 08/31/2012: User submitted an example of a dynamically calculated
       # name not working unless name was eagerly evaluated. Yikes!
@@ -1124,7 +1487,8 @@ ShinySession <- R6Class(
         attr(label, "srcref") <- srcref
         attr(label, "srcfile") <- srcfile
 
-        obs <- observe(..stacktraceon = FALSE, {
+        # Do not bind this `observe()` call
+        obs <- with_no_otel_collect(observe(..stacktraceon = FALSE, {
 
           private$sendMessage(recalculating = list(
             name = name, status = 'recalculating'
@@ -1136,7 +1500,9 @@ ShinySession <- R6Class(
             hybrid_chain(
               {
                 private$withCurrentOutput(name, {
-                  shinyCallingHandlers(func())
+                  maybe_with_otel_span_reactive_update({
+                    shinyCallingHandlers(func())
+                  }, domain = self)
                 })
               },
               catch = function(cond) {
@@ -1145,6 +1511,8 @@ ShinySession <- R6Class(
                   structure(list(), class = "try-error", condition = cond)
                 } else if (inherits(cond, "shiny.output.cancel")) {
                   structure(list(), class = "cancel-output")
+                } else if (inherits(cond, "shiny.output.progress")) {
+                  structure(list(), class = "progress-output")
                 } else if (cnd_inherits(cond, "shiny.silent.error")) {
                   # The error condition might have been chained by
                   # foreign code, e.g. dplyr. Find the original error.
@@ -1159,10 +1527,9 @@ ShinySession <- R6Class(
                 } else {
                   if (isTRUE(getOption("show.error.messages"))) printError(cond)
                   if (getOption("shiny.sanitize.errors", FALSE)) {
-                    cond <- simpleError(paste("An error has occurred. Check your",
-                      "logs or contact the app author for",
-                      "clarification."))
+                    cond <- sanitized_error()
                   }
+                  self$unhandledError(cond, close = FALSE)
                   invisible(structure(list(), class = "try-error", condition = cond))
                 }
               }
@@ -1172,6 +1539,33 @@ ShinySession <- R6Class(
               # outputs/errors are queued, it's necessary to flush so that the
               # client knows that progress is over.
               self$requestFlush()
+
+              if (inherits(value, "progress-output")) {
+                # This is the case where an output needs to compute for longer
+                # than this reactive flush. We put the output into progress mode
+                # (i.e. adding .recalculating) with a special flag that means
+                # the progress indication should not be cleared until this
+                # specific output receives a new value or error.
+                self$showProgress(name, persistent=TRUE)
+
+                # It's conceivable that this output already ran successfully
+                # within this reactive flush, in which case we could either show
+                # the new output while simultaneously making it .recalculating;
+                # or we squelch the new output and make whatever output is in
+                # the client .recalculating. I (jcheng) decided on the latter as
+                # it seems more in keeping with what we do with these kinds of
+                # intermediate output values/errors in general, i.e. ignore them
+                # and wait until we have a final answer. (Also kind of feels
+                # like a bug in the app code if you routinely have outputs that
+                # are executing successfully, only to be invalidated again
+                # within the same reactive flush--use priority to fix that.)
+                private$invalidatedOutputErrors$remove(name)
+                private$invalidatedOutputValues$remove(name)
+
+                # It's important that we return so that the existing output in
+                # the client remains untouched.
+                return()
+              }
 
               private$sendMessage(recalculating = list(
                 name = name, status = 'recalculated'
@@ -1197,7 +1591,7 @@ ShinySession <- R6Class(
                 private$invalidatedOutputValues$set(name, value)
             }
           )
-        }, suspended=private$shouldSuspend(name), label=label)
+        }, suspended=private$shouldSuspend(name), label=label))
 
         # If any output attributes were added to the render function attach
         # them to observer.
@@ -1305,23 +1699,29 @@ ShinySession <- R6Class(
         private$startCycle()
       }
     },
-    showProgress = function(id) {
+    showProgress = function(id, persistent=FALSE) {
       'Send a message to the client that recalculation of the output identified
-      by \\code{id} is in progress. There is currently no mechanism for
+      by `id` is in progress. There is currently no mechanism for
       explicitly turning off progress for an output component; instead, all
-      progress is implicitly turned off when flushOutput is next called.'
+      progress is implicitly turned off when flushOutput is next called.
+
+      You can use persistent=TRUE if the progress for this output component
+      should stay on beyond the flushOutput (or any subsequent flushOutputs); in
+      that case, progress is only turned off (and the persistent flag cleared)
+      when the output component receives a value or error, or, if
+      showProgress(id, persistent=FALSE) is called and a subsequent flushOutput
+      occurs.'
 
       # If app is already closed, be sure not to show progress, otherwise we
       # will get an error because of the closed websocket
       if (self$closed)
         return()
 
-      if (id %in% private$progressKeys)
-        return()
+      if (!id %in% private$progressKeys) {
+        private$progressKeys <- c(private$progressKeys, id)
+      }
 
-      private$progressKeys <- c(private$progressKeys, id)
-
-      self$sendProgress('binding', list(id = id))
+      self$sendProgress('binding', list(id = id, persistent = persistent))
     },
     sendProgress = function(type, message) {
       private$sendMessage(
@@ -1400,9 +1800,10 @@ ShinySession <- R6Class(
 
     dispatch = function(msg) {
       method <- paste('@', msg$method, sep='')
-      func <- try(self[[method]], silent = TRUE)
-      if (inherits(func, 'try-error')) {
+      func <- self[[method]]
+      if (!is.function(func)) {
         private$sendErrorResponse(msg, paste('Unknown method', msg$method))
+        return()
       }
 
       value <- try(do.call(func, as.list(append(msg$args, msg$blobs))),
@@ -1989,8 +2390,8 @@ ShinySession <- R6Class(
           ext <- paste(".", ext, sep = "")
         tmpdata <- tempfile(fileext = ext)
         return(Context$new(getDefaultReactiveDomain(), '[download]')$run(function() {
-          promises::with_promise_domain(reactivePromiseDomain(), {
-            promises::with_promise_domain(createStackTracePromiseDomain(), {
+          with_promise_domain(reactivePromiseDomain(), {
+            captureStackTraces({
               self$incrementBusyCount()
               hybrid_chain(
                 # ..stacktraceon matches with the top-level ..stacktraceoff..
@@ -2046,7 +2447,7 @@ ShinySession <- R6Class(
     fileUrl = function(name, file, contentType='application/octet-stream') {
       "Return a URL for a file to be sent to the client. The file will be base64
       encoded and embedded in the URL."
-      bytes <- file.info(file)$size
+      bytes <- file.size(file)
       if (is.na(bytes))
         return(NULL)
 
@@ -2161,6 +2562,8 @@ ShinySession <- R6Class(
       if (private$busyCount == 0L) {
         rLog$asyncStart(domain = self)
         private$sendMessage(busy = "busy")
+
+        otel_span_reactive_update_init(domain = self)
       }
       private$busyCount <- private$busyCount + 1L
     },
@@ -2182,6 +2585,8 @@ ShinySession <- R6Class(
             private$startCycle()
           }
         })
+
+        otel_span_reactive_update_teardown(domain = self)
       }
     }
   )
@@ -2351,22 +2756,88 @@ getCurrentOutputInfo <- function(session = getDefaultReactiveDomain()) {
 
 #' Add callbacks for Shiny session events
 #'
+#' @description
 #' These functions are for registering callbacks on Shiny session events.
-#' `onFlush` registers a function that will be called before Shiny flushes
-#' the reactive system. `onFlushed` registers a function that will be
-#' called after Shiny flushes the reactive system. `onSessionEnded`
-#' registers a function to be called after the client has disconnected.
+#' `onFlush` registers a function that will be called before Shiny flushes the
+#' reactive system. `onFlushed` registers a function that will be called after
+#' Shiny flushes the reactive system. `onUnhandledError` registers a function to
+#' be called when an unhandled error occurs before the session is closed.
+#' `onSessionEnded` registers a function to be called after the client has
+#' disconnected.
 #'
 #' These functions should be called within the application's server function.
 #'
 #' All of these functions return a function which can be called with no
 #' arguments to cancel the registration.
 #'
+#' @section Unhandled Errors:
+#' Unhandled errors are errors that aren't otherwise handled by Shiny or by the
+#' application logic. In other words, they are errors that will either cause the
+#' application to crash or will result in "Error" output in the UI.
+#'
+#' You can use `onUnhandledError()` to register a function that will be called
+#' when an unhandled error occurs. This function will be called with the error
+#' object as its first argument. If the error is fatal and will result in the
+#' session closing, the error condition will have the `shiny.error.fatal` class.
+#'
+#' Note that the `onUnhandledError()` callbacks cannot be used to prevent the
+#' app from closing or to modify the error condition. Instead, they are intended
+#' to give you an opportunity to log the error or perform other cleanup
+#' operations.
+#'
 #' @param fun A callback function.
 #' @param once Should the function be run once, and then cleared, or should it
 #'   re-run each time the event occurs. (Only for `onFlush` and
 #'   `onFlushed`.)
 #' @param session A shiny session object.
+#'
+#' @examplesIf interactive()
+#' library(shiny)
+#'
+#' ui <- fixedPage(
+#'   markdown(c(
+#'     "Set the number to 8 or higher to cause an error",
+#'     "in the `renderText()` output."
+#'   )),
+#'   sliderInput("number", "Number", 0, 10, 4),
+#'   textOutput("text"),
+#'   hr(),
+#'   markdown(c(
+#'     "Click the button below to crash the app with an unhandled error",
+#'     "in an `observe()` block."
+#'   )),
+#'   actionButton("crash", "Crash the app!")
+#' )
+#'
+#' log_event <- function(level, ...) {
+#'   ts <- strftime(Sys.time(), " [%F %T] ")
+#'   message(level, ts, ...)
+#' }
+#'
+#' server <- function(input, output, session) {
+#'   log_event("INFO", "Session started")
+#'
+#'   onUnhandledError(function(err) {
+#'     # log the unhandled error
+#'     level <- if (inherits(err, "shiny.error.fatal")) "FATAL" else "ERROR"
+#'     log_event(level, conditionMessage(err))
+#'   })
+#'
+#'   onStop(function() {
+#'     log_event("INFO", "Session ended")
+#'   })
+#'
+#'   observeEvent(input$crash, stop("Oops, an unhandled error happened!"))
+#'
+#'   output$text <- renderText({
+#'     if (input$number > 7) {
+#'       stop("that's too high!")
+#'     }
+#'     sprintf("You picked number %d.", input$number)
+#'   })
+#' }
+#'
+#' shinyApp(ui, server)
 #'
 #' @export
 onFlush <- function(fun, once = TRUE, session = getDefaultReactiveDomain()) {
@@ -2388,13 +2859,34 @@ onSessionEnded <- function(fun, session = getDefaultReactiveDomain()) {
   session$onSessionEnded(fun)
 }
 
+.globals$onUnhandledErrorCallbacks <- NULL
+on_load({
+  .globals$onUnhandledErrorCallbacks <- Callbacks$new()
+})
+
+#' @rdname onFlush
+#' @export
+onUnhandledError <- function(fun, session = getDefaultReactiveDomain()) {
+  if (!is.function(fun) || length(formals(fun)) == 0) {
+    rlang::abort(
+      "The unhandled error callback must be a function that takes an error object as its first argument."
+    )
+  }
+
+  if (is.null(session)) {
+    .globals$onUnhandledErrorCallbacks$register(fun)
+  } else {
+    session$onUnhandledError(fun)
+  }
+}
+
 
 flushPendingSessions <- function() {
   lapply(appsNeedingFlush$values(), function(shinysession) {
     tryCatch(
       shinysession$flushOutput(),
 
-      stop = function(e) {
+      error = function(e) {
         # If there are any uncaught errors that bubbled up to here, close the
         # session.
         shinysession$close()
@@ -2601,4 +3093,11 @@ validate_session_object <- function(session, label = as.character(sys.call(sys.p
       )
     )
   }
+}
+
+
+sanitized_error <- function() {
+  simpleError(paste("An error has occurred. Check your",
+    "logs or contact the app author for",
+    "clarification."))
 }

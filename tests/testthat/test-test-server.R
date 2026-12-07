@@ -1,7 +1,5 @@
-library(shiny)
-library(testthat)
+skip_if_not_installed("future")
 library(future, warn.conflicts = FALSE)
-library(promises)
 
 test_that("handles observers", {
   server <- function(input, output, session) {
@@ -290,6 +288,9 @@ test_that("works with async", {
 })
 
 test_that("works with multiple promises in parallel", {
+  # This test is inherently about timing which is against CRAN's policy.
+  testthat::skip_on_cran()
+
   server <- function(input, output, session) {
     output$txt1 <- renderText({
       future({
@@ -490,20 +491,117 @@ test_that("session ended handlers work", {
   server <- function(input, output, session){}
 
   testServer(server, {
-    rv <- reactiveValues(closed = FALSE)
+    state <- new.env(parent = emptyenv())
+    state$closed <- FALSE
     session$onEnded(function(){
-      rv$closed <- TRUE
+      state$closed <- TRUE
     })
 
     expect_equal(session$isEnded(), FALSE)
     expect_equal(session$isClosed(), FALSE)
-    expect_false(rv$closed)
+    expect_false(state$closed)
 
     session$close()
 
     expect_equal(session$isEnded(), TRUE)
     expect_equal(session$isClosed(), TRUE)
-    expect_true(rv$closed)
+    expect_true(state$closed)
+  })
+})
+
+test_that("session$unhandledError() handles unhandled errors", {
+  caught <- NULL
+  clear <- onUnhandledError(function(error) {
+    caught <<- error
+    stop("bad user error handler")
+  })
+  on.exit(clear())
+
+  server <- function(input, output, session) {
+    observe({
+      req(input$boom > 1)     # This signals an error that shiny handles
+      stop("unhandled error") # This error is *not* and brings down the app
+    })
+  }
+
+  testServer(server, {
+    session$setInputs(boom = 1)
+    # validation errors *are* handled and don't trigger the unhandled error
+    expect_null(caught)
+    expect_false(session$isEnded())
+    expect_false(session$isClosed())
+
+    # All errors are caught, even the error from the unhandled error handler
+    # And these errors are converted to warnings
+    expect_no_error(
+      expect_warning(
+        expect_warning(
+          # Setting input$boom = 2 throws two errors that become warnings:
+          # 1. The unhandled error in the observe
+          # 2. The error thrown by the user error handler
+          capture.output(
+            session$setInputs(boom = 2),
+            type = "message"
+          ),
+          "unhandled error"
+        ),
+        "bad user error handler"
+      )
+    )
+
+    expect_s3_class(caught, "error")
+    expect_s3_class(caught, "shiny.error.fatal")
+    expect_equal(conditionMessage(caught), "unhandled error")
+    expect_true(session$isEnded())
+    expect_true(session$isClosed())
+  })
+})
+
+test_that("session$unhandledError() handles unhandled render errors too", {
+  caught <- NULL
+  clear <- onUnhandledError(function(error) {
+    caught <<- error
+  })
+  on.exit(clear())
+
+  server <- function(input, output, session) {
+    output$text <- renderText({
+      req(input$boom > 1)     # This signals an error that shiny handles
+      stop("unhandled error") # This error shows up in the UI, doesn't crash app
+    })
+  }
+
+  testServer(server, {
+    expect_error(
+      {
+        session$setInputs(boom = 1)
+        output$text
+      },
+      class = "shiny.silent.error"
+    )
+    # validation errors are considered handled, aren't passed to unhandledError
+    expect_null(caught)
+    expect_false(session$isEnded())
+    expect_false(session$isClosed())
+
+    # Setting input$boom = 2 and calling output$text throws an error that isn't
+    # handled by shiny and is passed to unhandledError()
+    expect_error(
+      capture.output(
+        {
+          session$setInputs(boom = 2)
+          output$text
+        },
+        type = "message"
+      ),
+      "unhandled error"
+    )
+
+    expect_s3_class(caught, "error")
+    expect_false("shiny.error.fatal" %in% class(caught))
+    expect_equal(conditionMessage(caught), "unhandled error")
+    expect_false(session$isEnded())
+    expect_false(session$isClosed())
   })
 })
 
@@ -650,7 +748,7 @@ test_that("promise chains evaluate in correct order", {
 
   server <- function(input, output, session) {
     r1 <- reactive({
-      promise(function(resolve, reject) {
+      promises::promise(function(resolve, reject) {
         pushMessage("promise 1")
         resolve(input$go)
       })$then(function(value) {
@@ -659,7 +757,7 @@ test_that("promise chains evaluate in correct order", {
       })
     })
     r2 <- reactive({
-      promise(function(resolve, reject) {
+      promises::promise(function(resolve, reject) {
         pushMessage("promise 2")
         resolve(input$go)
       })$then(function(value) {

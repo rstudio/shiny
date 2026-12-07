@@ -75,6 +75,8 @@ test_that("reactivePoll supported", {
 # })
 
 test_that("renderDataTable supported", {
+  withr::local_options(list(shiny.legacy.datatable = TRUE))
+
   session <- MockShinySession$new()
   isolate({
     rt <- renderDataTable({
@@ -248,18 +250,11 @@ test_that("session supports sendInputMessage", {
   expect_true(TRUE) # testthat insists that every test must have an expectation
 })
 
-test_that("session supports setBookmarkExclude", {
+test_that("session supports setBookmarkExclude and getBookmarkExclude", {
   session <- MockShinySession$new()
-  withr::with_options(list("shiny.mocksession.warn" = TRUE), {
-    expect_warning(session$setBookmarkExclude(names=1))
-  })
-})
-
-test_that("session supports getBookmarkExclude", {
-  session <- MockShinySession$new()
-  withr::with_options(list("shiny.mocksession.warn" = TRUE), {
-    expect_warning(session$getBookmarkExclude())
-  })
+  expect_equal(session$getBookmarkExclude(), character(0))
+  session$setBookmarkExclude(c("x", "y"))
+  expect_equal(session$getBookmarkExclude(), c("x", "y"))
 })
 
 test_that("session supports onBookmark", {
@@ -303,4 +298,14 @@ test_that("session supports getTestSnapshotUrl", {
   session <- MockShinySession$new()
   session$getTestSnapshotUrl(input=1, output=1, export=1, format=1)
   expect_true(TRUE) # testthat insists that every test must have an expectation
+})
+
+test_that("downloadHandler() that writes no file gives a clear error (#4439)", {
+  server <- function(input, output, session) {
+    output$dl <- downloadHandler("x.txt", content = function(file) NULL)
+  }
+
+  testServer(server, {
+    expect_error(output$dl, "did not write a file")
+  })
 })

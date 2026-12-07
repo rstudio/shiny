@@ -39,8 +39,8 @@ httpResponse <- function(status = 200L,
                          headers = list()) {
   # Make sure it's a list, not a vector
   headers <- as.list(headers)
-  if (is.null(headers$`X-UA-Compatible`))
-    headers$`X-UA-Compatible` <- "IE=edge,chrome=1"
+  if (is.null(headers$`X-Content-Type-Options`))
+    headers$`X-Content-Type-Options` <- "nosniff"
   resp <- list(status = status, content_type = content_type, content = content,
                headers = headers)
   class(resp) <- 'httpResponse'
@@ -226,7 +226,7 @@ staticHandler <- function(root) {
       return(NULL)
 
     content.type <- getContentType(abs.path)
-    response.content <- readBin(abs.path, 'raw', n=file.info(abs.path)$size)
+    response.content <- readBin(abs.path, 'raw', n=file.size(abs.path))
     return(httpResponse(200, content.type, response.content))
   })
 }
@@ -456,7 +456,7 @@ getResponseContentLength <- function(response, deleteOwnedContent) {
     if (deleteOwnedContent && isTRUE(response$content$owned)) {
       on.exit(unlink(response$content$file, recursive = FALSE, force = FALSE), add = TRUE)
     }
-    file.info(response$content$file)$size
+    file.size(response$content$file)
   } else {
     warning("HEAD request for unexpected content class ", class(response$content)[[1]])
     NULL

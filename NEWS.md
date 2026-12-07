@@ -2,7 +2,7 @@
 
 ## New features
 
-* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341)
+* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341, #4501)
 
 ## Bug fixes
 

@@ -2,7 +2,7 @@
 
 ## Bug fixes
 
-* While a `later` callback was pending, `runApp()` waited only a few milliseconds per loop instead of up to 1 second (100 ms in interactive sessions), because `later::next_op_secs()` (seconds) was compared with millisecond values. An idle app then used noticeable CPU. (#4498)
+* Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
 
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
 

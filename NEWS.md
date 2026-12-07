@@ -16,7 +16,7 @@
 
 ## Improvements
 
-* The `reactiveVal()` documentation now explains how to reset an existing reactive value and how reassignment affects reactive dependencies (#4432).
+* The `reactiveVal()` documentation now explains how to reset an existing reactive value and how reassignment affects reactive dependencies. (thanks @M-Colley, #4432, #4496)
 
 # shiny 1.15.0
 

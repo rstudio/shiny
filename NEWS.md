@@ -8,6 +8,8 @@
 
 * Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
  
+* Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (thanks @shelbylevel, #4476, #4479)
+
 * The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).
 
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).

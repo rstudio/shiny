@@ -13,13 +13,13 @@ dateInput(
   format = "yyyy-mm-dd",
   startview = "month",
   weekstart = 0,
-  minviewmode = "days",
-  maxviewmode = "centuries",
   language = "en",
   width = NULL,
   autoclose = TRUE,
   datesdisabled = NULL,
-  daysofweekdisabled = NULL
+  daysofweekdisabled = NULL,
+  minviewmode = "days",
+  maxviewmode = "centuries"
 )
 }
 \arguments{
@@ -46,15 +46,6 @@ Can be "month" (the default), "year", or "decade".}
 \item{weekstart}{Which day is the start of the week. Should be an integer
 from 0 (Sunday) to 6 (Saturday).}
 
-\item{minviewmode}{The minimum resolution available when selecting dates.
-Can be "days" (the default), "months", "years", "decades", or "centuries".
-This can restrict date selection to a month, a year, a decade, or a century.
-The selected date will correspond to the first day of the selected period.}
-
-\item{maxviewmode}{The maximum resolution available when selecting dates.
-Can be "days", "months", "years", "decades", or "centuries" (the default).
-This can restrict the ability to zoom out for quicker navigation.}
-
 \item{language}{The language used for month and day names. Default is "en".
 Other valid values include "ar", "az", "bg", "bs", "ca", "cs", "cy", "da",
 "de", "el", "en-AU", "en-GB", "eo", "es", "et", "eu", "fa", "fi", "fo",
@@ -75,6 +66,15 @@ or a string in \code{yyyy-mm-dd} format.}
 
 \item{daysofweekdisabled}{Days of the week that should be disabled. Should be
 a integer vector with values from 0 (Sunday) to 6 (Saturday).}
+
+\item{minviewmode}{The minimum resolution available when selecting dates.
+Can be "days" (the default), "months", "years", "decades", or "centuries".
+This can restrict date selection to a month, a year, a decade, or a century.
+The selected date will correspond to the first day of the selected period.}
+
+\item{maxviewmode}{The maximum resolution available when selecting dates.
+Can be "days", "months", "years", "decades", or "centuries" (the default).
+This can restrict the ability to zoom out for quicker navigation.}
 }
 \description{
 Creates a text input which, when clicked on, brings up a calendar that

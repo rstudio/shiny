@@ -68,7 +68,7 @@
 #'                  startview = "decade"),
 #'
 #'   # Restrict user to selecting a month
-#'   dateInput("daterange7", "Date range:", minviewmode = "months")
+#'   dateRangeInput("daterange7", "Date range:", minviewmode = "months")
 #' )
 #'
 #' shinyApp(ui, server = function(input, output) { })
@@ -80,8 +80,8 @@
 #' @export
 dateRangeInput <- function(inputId, label, start = NULL, end = NULL,
     min = NULL, max = NULL, format = "yyyy-mm-dd", startview = "month",
-    weekstart = 0, minviewmode = "days", maxviewmode = "centuries",
-    language = "en", separator = " to ", width = NULL, autoclose = TRUE) {
+    weekstart = 0, language = "en", separator = " to ", width = NULL,
+    autoclose = TRUE, minviewmode = "days", maxviewmode = "centuries") {
 
   start <- dateYMD(start, "start")
   end   <- dateYMD(end, "end")

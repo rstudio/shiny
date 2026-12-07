@@ -1,7 +1,5 @@
 # shiny (development version)
 
-## Changes
-
 * On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Before, another logged-in user who got hold of one of these links (for example, a copied download URL) could use it while the original user's session was open. (#3748, #3766)
 
 ## Bug fixes

@@ -192,7 +192,6 @@ reference:
       - onStop
       - httpResponse
       - key_missing
-      - format.reactivevalues
   - title: Plot interaction
     desc: Functions related to interactive plots
     contents:

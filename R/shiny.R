@@ -145,6 +145,44 @@ workerId <- local({
 #'   explicitly namespaced for the current module, `session$ns("name")`
 #'   will return the fully-qualified ID.
 #' }
+#' \item{onDestroy(callback)}{
+#'   Registers a callback to be invoked when the session scope ends.
+#'   Returns a function that can be called to unregister the callback.
+#'   For the root session, callbacks are invoked when the session closes,
+#'   after `session$onEnded()` callbacks. Note, `session$destroy()` is not
+#'   allowed for root sessions. For module session proxies, callbacks are
+#'   invoked when `session$destroy()` is called.
+#'
+#'   Closing a session is not the same as destroying a scope. `destroy()`
+#'   tears down the scope's reactive values and expressions, so reading one
+#'   afterwards is an error. When a session closes, they are instead left
+#'   readable at their last value and reclaimed by garbage collection, so
+#'   async work that outlives the connection (for example an [ExtendedTask]
+#'   that settles after the user refreshes the page) does not error.
+#' }
+#' \item{destroy(namespace = NULL)}{
+#'   Destroys a module session scope (and any descendant scopes) by invoking
+#'   all registered `onDestroy()` callbacks. An explicit `destroy()` cleans up
+#'   all reactive values, observers, and reactive expressions created within
+#'   that scope (and any descendant scopes). A session *close* is gentler with
+#'   reactives -- see `onDestroy()` above.
+#'
+#'   Called with no `namespace` on a module session proxy (e.g. the `session`
+#'   inside [moduleServer()]), it destroys that module's own scope. Called
+#'   with a `namespace`, it destroys the child module scope of that `namespace` — this is
+#'   how a parent tears down a module it added, using the same namespace it used to
+#'   insert the UI:
+#'
+#'   ```
+#'   removeUI(selector = "#editor")
+#'   session$destroy("editor")
+#'   ```
+#'
+#'   On the root session a `namespace` is required; `session$destroy()` with no
+#'   `namespace` is an error. The root session ends via `close()`, which is not
+#'   a destroy: observers are torn down, but reactive values and expressions
+#'   are left readable at their last value.
+#' }
 #' \item{onEnded(callback)}{
 #'   Synonym for `onSessionEnded`.
 #' }
@@ -286,6 +324,78 @@ workerId <- local({
 #'   A reactive read of the current [bootstrapLib()] theme.
 #' }
 #'
+#' @section Destroying a module:
+#' Every reactive object (values, expressions, observers) is **scoped** to the
+#' session in which it was created. Destroying a module session tears down only
+#' the objects in that scope; the parent session and sibling modules are
+#' unaffected. This scoping is what makes modules safe to add and remove
+#' dynamically — without it, destroying one module could leak callbacks or
+#' invalidate reactive objects that belong to another part of the app.
+#'
+#' The parent that inserted the module's UI under a `namespace` can tear it down by
+#' that same `namespace`, without the module having to hand anything back:
+#'
+#' ```
+#' # In the parent server: insert, then later remove and destroy by namespace
+#' observeEvent(input$add, {
+#'   insertUI("#container", ui = myModuleUI("editor"))
+#'   myModuleServer("editor")
+#' })
+#' observeEvent(input$remove, {
+#'   removeUI(selector = "#editor")
+#'   session$destroy("editor")
+#' })
+#' ```
+#'
+#' Inside the module, `session$destroy()` (with no `namespace`) destroys the module's
+#' own scope. A module can expose this as a handle for callers that need to
+#' trigger teardown from somewhere that doesn't have the parent session or
+#' `namespace` (see the data ownership section below for an example).
+#'
+#' @section Module data ownership:
+#' The key rule: **data that must outlive a module should live outside it.**
+#' A reactive value created inside a module is destroyed when that module's
+#' scope is destroyed with `session$destroy()`. A reactive value created in the
+#' caller's scope and passed in survives destruction.
+#'
+#' Returning a reactive value from a module works when the module lives for
+#' the entire session. However, if you plan to call `session$destroy()`, the
+#' returned value will be destroyed and can no longer be read:
+#'
+#' ```
+#' myModuleServer <- function(id) {
+#'   moduleServer(id, function(input, output, session) {
+#'     result <- reactiveVal(0)
+#'     # ... update result ...
+#'     list(result = result, destroy = session$destroy)
+#'   })
+#' }
+#'
+#' mod <- myModuleServer("editor")
+#' mod$destroy()
+#' mod$result()
+#' #> Error: Can't access reactive; its module session has been destroyed
+#' ```
+#'
+#' Instead, pass a reactive value **into** the module. The value lives in
+#' the caller's scope and survives destruction:
+#'
+#' ```
+#' myModuleServer <- function(id, result) {
+#'   moduleServer(id, function(input, output, session) {
+#'     observeEvent(input$save, {
+#'       result(input$data)
+#'     })
+#'   })
+#' }
+#'
+#' # Caller creates and owns the value
+#' saved_data <- reactiveVal(NULL)
+#' myModuleServer("editor", result = saved_data)
+#' # saved_data is still valid after the module is destroyed
+#' ```
+#'
+#' @seealso [moduleServer()], [removeUI()]
 #' @name session
 NULL
 
@@ -338,6 +448,73 @@ NS <- function(namespace, id = NULL) {
 #' @export
 ns.sep <- "-"
 
+# Sentinel key under which root-level (non-namespaced) destroy callbacks are
+# stored. It must be a non-zero-length character string because it is used as a
+# fastmap key, and fastmap disallows "" (and NA) keys. The leading dots also
+# keep it from colliding with a real module namespace (which `makeScope()`
+# additionally guards against).
+destroyNsRoot <- "..root"
+
+# Validate a module `namespace` and return it. A character vector (as accepted
+# by `NS()`) is first joined with `ns.sep`. A namespace must be a single,
+# non-empty, non-NA string and may not be the reserved sentinel. When
+# `allow_root = TRUE` (e.g. `makeScope()`), the root scope -- a length-0
+# `NULL` / `character(0)` -- is also accepted; the destroy entry points pass
+# `allow_root = FALSE` because a child scope must be named explicitly.
+validateNamespace <- function(namespace, allow_root = FALSE) {
+  if (allow_root && length(namespace) == 0) {
+    return(invisible(namespace))
+  }
+  if (is.character(namespace) && length(namespace) > 1L && !anyNA(namespace)) {
+    namespace <- paste(namespace, collapse = ns.sep)
+  }
+  if (!is.character(namespace) || length(namespace) != 1L || is.na(namespace) || !nzchar(namespace)) {
+    stop(
+      "Invalid `namespace`: ",
+      encodeString(paste0(format(namespace), collapse = ", "), quote = '"'),
+      ". A module namespace must be a non-empty, non-NA string; use `NULL` for the root scope.",
+      call. = FALSE
+    )
+  }
+  if (identical(namespace, destroyNsRoot)) {
+    stop(
+      "The module namespace '", destroyNsRoot,
+      "' is reserved for internal use.",
+      call. = FALSE
+    )
+  }
+  invisible(namespace)
+}
+
+# Invoke and remove the destroy callbacks in `callbacksByNs` (a fastmap of
+# namespace -> Callbacks) for `namespace` and its children, or for all
+# namespaces when `namespace` is the root (length 0). Deepest namespaces run
+# first; the root sentinel runs last. Shared by `ShinySession` and
+# `MockShinySession`; each then cleans up its own per-namespace state.
+runDestroyCallbacks <- function(callbacksByNs, namespace) {
+  matching <- callbacksByNs$keys()
+  if (length(namespace) > 0) {
+    matching <- matching[
+      matching == namespace | startsWith(matching, paste0(namespace, ns.sep))
+    ]
+  }
+  if (length(matching) == 0L) {
+    return(invisible())
+  }
+
+  depths <- nchar(gsub(paste0("[^", ns.sep, "]"), "", matching))
+  isRootSentinel <- matching == destroyNsRoot
+  matching <- matching[order(-depths, isRootSentinel, matching)]
+
+  for (ns in matching) {
+    cbs <- callbacksByNs$get(ns)
+    if (!is.null(cbs)) {
+      cbs$invoke(onError = printError)
+    }
+    callbacksByNs$remove(ns)
+  }
+  invisible()
+}
 
 #' @include utils.R
 ShinySession <- R6Class(
@@ -359,6 +536,7 @@ ShinySession <- R6Class(
     .clientData = 'ANY', # Internal ReactiveValues object for other data sent from the client
     busyCount = 0L, # Number of observer callbacks that are pending. When 0, we are idle
     closedCallbacks = 'Callbacks',
+    destroyCallbacksByNs = 'Map',
     flushCallbacks = 'Callbacks',
     flushedCallbacks = 'Callbacks',
     inputReceivedCallbacks = 'Callbacks',
@@ -369,6 +547,7 @@ ShinySession <- R6Class(
     restoredCallbacks = 'Callbacks',
     bookmarkExclude = character(0),  # Names of inputs to exclude from bookmarking
     getBookmarkExcludeFuns = list(),
+    getBookmarkExcludeFunsNextId = 0L,
     timingRecorder = 'ShinyServerTimingRecorder',
 
     testMode = FALSE,                # Are we running in test mode?
@@ -463,8 +642,12 @@ ShinySession <- R6Class(
     # object because the return values of the functions are needed, but
     # Callback$invoke() discards return values.
     registerBookmarkExclude = function(fun) {
-      len <- length(private$getBookmarkExcludeFuns) + 1
-      private$getBookmarkExcludeFuns[[len]] <- fun
+      private$getBookmarkExcludeFunsNextId <- private$getBookmarkExcludeFunsNextId + 1L
+      id <- as.character(private$getBookmarkExcludeFunsNextId)
+      private$getBookmarkExcludeFuns[[id]] <- fun
+      function() {
+        private$getBookmarkExcludeFuns[[id]] <- NULL
+      }
     },
 
     # Save output values and errors. This is only used for testing mode.
@@ -629,7 +812,7 @@ ShinySession <- R6Class(
             saveRDS(values, tmpfile)
             on.exit(unlink(tmpfile), add = TRUE)
 
-            content <- readBin(tmpfile, "raw", n = file.info(tmpfile)$size)
+            content <- readBin(tmpfile, "raw", n = file.size(tmpfile))
             httpResponse(200, "application/octet-stream", content)
 
           } else {
@@ -690,6 +873,76 @@ ShinySession <- R6Class(
       }
 
       invisible()
+    },
+
+    destroyNsKey = function(ns) {
+      # The root scope (length 0: `NULL` or `character(0)`) maps to the sentinel
+      # key; fastmap can't use an empty-string key.
+      if (length(ns) == 0) destroyNsRoot else ns
+    },
+
+    getOrCreateDestroyCallbacks = function(ns) {
+      key <- private$destroyNsKey(ns)
+      if (!private$destroyCallbacksByNs$containsKey(key)) {
+        private$destroyCallbacksByNs$set(key, Callbacks$new())
+      }
+      private$destroyCallbacksByNs$get(key)
+    },
+    invokeDestroyCallbacks = function(namespace = NULL, allowRoot = FALSE) {
+      isRoot <- length(namespace) == 0
+      # Root-scope destroy callbacks are only dispatched from `close()`
+      # (allowRoot = TRUE), where the reactives themselves are left intact.
+      if (isRoot && !allowRoot) {
+        stop(
+          "`$destroy()` cannot be called on the root ShinySession without a `namespace`. Pass a module `namespace` to tear down that scope (e.g. `session$destroy(\"my_module\")`), or call `close()` to end the whole session (which is not a destroy: reactive values and expressions stay readable).",
+          call. = FALSE
+        )
+      }
+
+      nsPrefix <- namespace
+      runDestroyCallbacks(private$destroyCallbacksByNs, nsPrefix)
+
+      # Clean up inputs and clientData for matched namespaces
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        private$.input$destroyByPrefix(nsPrefixWithSep)
+        private$.clientData$destroyByPrefix(nsPrefixWithSep)
+        # Output-related clientData uses "output_<ns>-..." naming
+        private$.clientData$destroyByPrefix(paste0("output_", nsPrefixWithSep))
+      }
+
+      # Clean up outputs for matched namespaces
+      outputNames <- rlang::names2(private$.outputs)
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        matchingOutputs <- outputNames[startsWith(outputNames, nsPrefixWithSep)]
+      } else {
+        matchingOutputs <- outputNames
+      }
+      for (outName in matchingOutputs) {
+        if (!is.null(private$.outputs[[outName]])) {
+          private$.outputs[[outName]]$destroy()
+        }
+        private$.outputs[[outName]] <- NULL
+        private$.outputOptions[[outName]] <- NULL
+        private$invalidatedOutputValues$remove(outName)
+        private$invalidatedOutputErrors$remove(outName)
+      }
+
+      # Clean up dynamic routes
+      if (!isRoot) {
+        nsPrefixWithSep <- paste0(nsPrefix, ns.sep)
+        downloadNames <- self$downloads$keys()
+        for (name in downloadNames[startsWith(downloadNames, nsPrefixWithSep)]) {
+          self$downloads$remove(name)
+        }
+        fileNames <- self$files$keys()
+        for (name in fileNames[startsWith(fileNames, nsPrefixWithSep)]) {
+          self$files$remove(name)
+        }
+      }
+
+      invisible()
     }
   ),
   public = list(
@@ -721,6 +974,7 @@ ShinySession <- R6Class(
       private$invalidatedOutputErrors <- Map$new()
       private$fileUploadContext <- FileUploadContext$new()
       private$closedCallbacks <- Callbacks$new()
+      private$destroyCallbacksByNs <- Map$new()
       private$flushCallbacks <- Callbacks$new()
       private$flushedCallbacks <- Callbacks$new()
       private$inputReceivedCallbacks <- Callbacks$new()
@@ -804,7 +1058,11 @@ ShinySession <- R6Class(
       self
     },
     makeScope = function(namespace) {
+      namespace <- validateNamespace(namespace, allow_root = TRUE)
       ns <- NS(namespace)
+      # The scope's own namespace, captured because the proxy `destroy()` below
+      # has a `namespace` parameter that would otherwise shadow it.
+      selfNamespace <- namespace
 
       # Private items for this scope. Can't be part of the scope object because
       # `$<-.session_proxy` doesn't allow assignment on overidden names.
@@ -871,22 +1129,39 @@ ShinySession <- R6Class(
             c(dots, quoted_ = TRUE, env_ = env_),
             quote = TRUE
           )
+        },
+
+        onDestroy = function(callback) {
+          private$getOrCreateDestroyCallbacks(namespace)$register(callback)
+        },
+        destroy = function(namespace = NULL) {
+          if (length(namespace) == 0) {
+            # Tear down this scope itself.
+            private$invokeDestroyCallbacks(selfNamespace)
+          } else {
+            # Tear down a named child scope.
+            namespace <- validateNamespace(namespace)
+            self$makeScope(ns(namespace))$destroy()
+          }
         }
       )
 
       # Given a char vector, return a logical vector indicating which of those
-      # strings are names of things in the namespace.
+      # strings are names of things in the namespace. For the root scope (a
+      # length-0 namespace) everything is in scope, since there is no prefix.
       filterNamespace <- function(x) {
+        if (length(namespace) == 0) return(rep_len(TRUE, length(x)))
         nsString <- paste0(namespace, ns.sep)
         substr(x, 1, nchar(nsString)) == nsString
       }
 
       # Given a char vector of namespaced names, return a char vector of corresponding
-      # names with namespace prefix removed.
+      # names with namespace prefix removed. The root scope has no prefix to strip.
       unNamespace <- function(x) {
         if (!all(filterNamespace(x))) {
           stop("x contains strings(s) that do not have namespace prefix ", namespace)
         }
+        if (length(namespace) == 0) return(x)
 
         nsString <- paste0(namespace, ns.sep)
         substring(x, nchar(nsString) + 1)
@@ -914,7 +1189,9 @@ ShinySession <- R6Class(
           scopeState$values[[scopedName]] <- state$values[[origName]]
         })
 
-        if (!is.null(state$dir)) {
+        # The root scope shares the top-level bookmark dir; only a real
+        # (non-empty) namespace gets a subdir.
+        if (!is.null(state$dir) && length(namespace) > 0) {
           dir <- file.path(state$dir, namespace)
           if (dirExists(dir))
             scopeState$dir <- dir
@@ -926,20 +1203,25 @@ ShinySession <- R6Class(
       # When scope is created, register these bookmarking callbacks on the main
       # session object. They will invoke the scope's own callbacks, if any are
       # present.
-      self$onBookmark(function(state) {
+      unsub_bookmark <- self$onBookmark(function(state) {
         # Exit if no user-defined callbacks.
         if (bookmarkCallbacks$count() == 0)
           return()
 
         scopeState <- ShinySaveState$new(scope$input, scope$getBookmarkExclude())
 
-        # Create subdir for this scope
+        # Create subdir for this scope. The root scope (length-0 namespace)
+        # shares the top-level dir rather than getting its own subdir.
         if (!is.null(state$dir)) {
-          scopeState$dir <- file.path(state$dir, namespace)
-          if (!dirExists(scopeState$dir)) {
-            res <- dir.create(scopeState$dir)
-            if (res == FALSE) {
-              stop("Error creating subdirectory for scope ", namespace)
+          if (length(namespace) == 0) {
+            scopeState$dir <- state$dir
+          } else {
+            scopeState$dir <- file.path(state$dir, namespace)
+            if (!dirExists(scopeState$dir)) {
+              res <- dir.create(scopeState$dir)
+              if (res == FALSE) {
+                stop("Error creating subdirectory for scope ", namespace)
+              }
             }
           }
         }
@@ -960,7 +1242,7 @@ ShinySession <- R6Class(
         }
       })
 
-      self$onRestore(function(state) {
+      unsub_restore <- self$onRestore(function(state) {
         # Exit if no user-defined callbacks.
         if (restoreCallbacks$count() == 0)
           return()
@@ -970,7 +1252,7 @@ ShinySession <- R6Class(
         restoreCallbacks$invoke(scopeState)
       })
 
-      self$onRestored(function(state) {
+      unsub_restored <- self$onRestored(function(state) {
         # Exit if no user-defined callbacks.
         if (restoredCallbacks$count() == 0)
           return()
@@ -981,9 +1263,23 @@ ShinySession <- R6Class(
       })
 
       # Returns the excluded names with the scope's ns prefix on them.
-      private$registerBookmarkExclude(function() {
+      unsub_exclude <- private$registerBookmarkExclude(function() {
         excluded <- scope$getBookmarkExclude()
         ns(excluded)
+      })
+
+      # Clean up bookmark registrations when this scope is destroyed
+      scope$onDestroy(function() {
+        if (is.function(unsub_bookmark)) unsub_bookmark()
+        if (is.function(unsub_restore)) unsub_restore()
+        if (is.function(unsub_restored)) unsub_restored()
+        if (is.function(unsub_exclude)) unsub_exclude()
+
+        # Reset local var states just in case, even though they won't be used anymore
+        unsub_bookmark <<- NULL
+        unsub_restore <<- NULL
+        unsub_restored <<- NULL
+        unsub_exclude <<- NULL
       })
 
       scope
@@ -1040,6 +1336,39 @@ ShinySession <- R6Class(
       "Synonym for onSessionEnded"
       return(self$onSessionEnded(endedCallback))
     },
+    onDestroy = function(callback) {
+      "Registers a callback to be invoked when the session scope is destroyed
+      via `destroy()`, and when the session itself closes. Returns a function
+      that can be called to unregister the callback. For module sessions, use
+      this to register cleanup logic that runs when the module's UI is removed
+      and `session$destroy()` is called.
+
+      Note that closing a session is not the same as destroying a scope. An
+      explicit `destroy()` tears down the scope's reactive values and
+      expressions, so reading one afterwards is an error. On close, they are
+      left readable at their last value and reclaimed by garbage collection,
+      so async work that outlives the connection does not error."
+      private$getOrCreateDestroyCallbacks(NULL)$register(callback)
+    },
+    destroy = function(namespace = NULL) {
+      "Destroys a module session scope, cleaning up its reactive state and
+      invoking its `onDestroy()` callbacks. `namespace` must be a non-empty,
+      non-NA string naming a child module scope; `session$destroy(namespace)`
+      tears that scope down. The root scope is the absence of a namespace --
+      `NULL` (the default) or `character(0)` -- and cannot be destroyed this
+      way: calling `destroy()` with no `namespace` on the root session is an
+      error. The root session ends via `close()`, which is not a destroy --
+      observers are torn down, but reactive values and expressions are left
+      readable at their last value."
+      if (length(namespace) == 0) {
+        stop(
+          "`$destroy()` cannot be called on the root ShinySession without a `namespace`. Pass a module `namespace` to tear down that scope (e.g. `session$destroy(\"my_module\")`), or call `close()` to end the whole session (which is not a destroy: reactive values and expressions stay readable).",
+          call. = FALSE
+        )
+      }
+      namespace <- validateNamespace(namespace)
+      self$makeScope(namespace)$destroy()
+    },
     onInputReceived = function(callback) {
       "Registers the given callback to be invoked when the session receives
       new data from the client."
@@ -1090,6 +1419,7 @@ ShinySession <- R6Class(
           private$closedCallbacks$invoke(onError = printError, ..stacktraceon = TRUE)
         })
       })
+      private$invokeDestroyCallbacks(allowRoot = TRUE)
     },
     isClosed = function() {
       return(self$closed)
@@ -1110,9 +1440,9 @@ ShinySession <- R6Class(
 
     defineOutput = function(name, func, label) {
       "Binds an output generating function to this name. The function can either
-      take no parameters, or have named parameters for \\code{name} and
-      \\code{shinysession} (in the future this list may expand, so it is a good idea
-      to also include \\code{...} in your function signature)."
+      take no parameters, or have named parameters for `name` and
+      `shinysession` (in the future this list may expand, so it is a good idea
+      to also include `...` in your function signature)."
 
       # jcheng 08/31/2012: User submitted an example of a dynamically calculated
       # name not working unless name was eagerly evaluated. Yikes!
@@ -1371,7 +1701,7 @@ ShinySession <- R6Class(
     },
     showProgress = function(id, persistent=FALSE) {
       'Send a message to the client that recalculation of the output identified
-      by \\code{id} is in progress. There is currently no mechanism for
+      by `id` is in progress. There is currently no mechanism for
       explicitly turning off progress for an output component; instead, all
       progress is implicitly turned off when flushOutput is next called.
 
@@ -1470,9 +1800,10 @@ ShinySession <- R6Class(
 
     dispatch = function(msg) {
       method <- paste('@', msg$method, sep='')
-      func <- try(self[[method]], silent = TRUE)
-      if (inherits(func, 'try-error')) {
+      func <- self[[method]]
+      if (!is.function(func)) {
         private$sendErrorResponse(msg, paste('Unknown method', msg$method))
+        return()
       }
 
       value <- try(do.call(func, as.list(append(msg$args, msg$blobs))),
@@ -2096,7 +2427,7 @@ ShinySession <- R6Class(
     fileUrl = function(name, file, contentType='application/octet-stream') {
       "Return a URL for a file to be sent to the client. The file will be base64
       encoded and embedded in the URL."
-      bytes <- file.info(file)$size
+      bytes <- file.size(file)
       if (is.na(bytes))
         return(NULL)
 
@@ -2535,7 +2866,7 @@ flushPendingSessions <- function() {
     tryCatch(
       shinysession$flushOutput(),
 
-      stop = function(e) {
+      error = function(e) {
         # If there are any uncaught errors that bubbled up to here, close the
         # session.
         shinysession$close()

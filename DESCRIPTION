@@ -1,7 +1,7 @@
 Type: Package
 Package: shiny
 Title: Web Application Framework for R
-Version: 1.13.0.9000
+Version: 1.15.0.9000
 Authors@R: c(
     person("Winston", "Chang", , "winston@posit.co", role = "aut",
            comment = c(ORCID = "0000-0002-1576-2126")),
@@ -74,7 +74,7 @@ URL: https://shiny.posit.co/, https://github.com/rstudio/shiny
 BugReports: https://github.com/rstudio/shiny/issues
 Depends:
     methods,
-    R (>= 3.1.2)
+    R (>= 3.2.0)
 Imports:
     bslib (>= 0.6.0),
     cachem (>= 1.1.0),
@@ -97,6 +97,7 @@ Imports:
     sourcetools,
     tools,
     utils,
+    watcher (>= 0.2.0),
     withr,
     xtable
 Suggests:
@@ -119,10 +120,9 @@ Suggests:
     shinytest2,
     showtext,
     testthat (>= 3.2.1),
-    watcher,
     yaml
 Config/Needs/check: shinyjs
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

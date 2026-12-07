@@ -61,12 +61,10 @@ the example section for a small demo of this feature.}
 
 \item{selected}{The values that should be selected. The default of \code{NULL}
 does not preserve the current selection when the set of options is also
-being updated (via \code{choices}, or \code{data} for the \code{varSelect} variants): the
-options are re-rendered with none selected, except for server-side
-single-select \code{updateSelectizeInput()}, which selects the first option. To
-preserve the current selection across such an update, pass
-\code{selected = input$id} explicitly. To clear the selection, pass
-\code{selected = character(0)}.}
+being updated (via \code{choices}, or \code{data} for the \code{varSelect} variants): a
+single-choice input selects the first option, and a \code{multiple = TRUE}
+input selects nothing. To preserve the current selection across such an
+update, pass \code{selected = input$id} explicitly.}
 
 \item{options}{A list of options. See the documentation of \pkg{selectize.js}(\url{https://selectize.dev/docs/usage})
 for possible options (character option values inside \code{\link[base:I]{base::I()}} will
@@ -76,7 +74,10 @@ for details).}
 \item{server}{whether to store \code{choices} on the server side, and load
 the select options dynamically on searching, instead of writing all
 \code{choices} into the page at once (i.e., only use the client-side
-version of \pkg{selectize.js})}
+version of \pkg{selectize.js}). When \code{server = TRUE}, \code{selected = NULL},
+and the session is restoring a bookmark, the bookmarked value is selected
+if it is one of the \code{choices}. This only applies during the session's
+first reactive flush.}
 
 \item{data}{A data frame. Used to retrieve the column names as choices for a \code{\link[=selectInput]{selectInput()}}}
 }

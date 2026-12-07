@@ -637,12 +637,10 @@ updateRadioButtons <- function(session = getDefaultReactiveDomain(), inputId, la
 #' @inheritParams selectInput
 #' @param selected The values that should be selected. The default of `NULL`
 #'   does not preserve the current selection when the set of options is also
-#'   being updated (via `choices`, or `data` for the `varSelect` variants): the
-#'   options are re-rendered with none selected, except for server-side
-#'   single-select `updateSelectizeInput()`, which selects the first option. To
-#'   preserve the current selection across such an update, pass
-#'   `selected = input$id` explicitly. To clear the selection, pass
-#'   `selected = character(0)`.
+#'   being updated (via `choices`, or `data` for the `varSelect` variants): a
+#'   single-choice input selects the first option, and a `multiple = TRUE`
+#'   input selects nothing. To preserve the current selection across such an
+#'   update, pass `selected = input$id` explicitly.
 #'
 #' @seealso [selectInput()] [varSelectInput()]
 #'
@@ -699,7 +697,10 @@ updateSelectInput <- function(session = getDefaultReactiveDomain(), inputId, lab
 #' @param server whether to store `choices` on the server side, and load
 #'   the select options dynamically on searching, instead of writing all
 #'   `choices` into the page at once (i.e., only use the client-side
-#'   version of \pkg{selectize.js})
+#'   version of \pkg{selectize.js}). When `server = TRUE`, `selected = NULL`,
+#'   and the session is restoring a bookmark, the bookmarked value is selected
+#'   if it is one of the `choices`. This only applies during the session's
+#'   first reactive flush.
 #' @export
 updateSelectizeInput <- function(session = getDefaultReactiveDomain(), inputId, label = NULL, choices = NULL,
                                  selected = NULL, options = list(),
@@ -806,6 +807,12 @@ updateSelectizeInput <- function(session = getDefaultReactiveDomain(), inputId, 
     )
   }
 
+  if (is.null(selected)) {
+    # The page can't mark a bookmarked value as selected before the server
+    # sends the choices, so fall back to the restored value.
+    selected <- restoredSelectizeValue(session, inputId, choices$value)
+  }
+
   value <- unname(selected)
   attr(choices, 'selected_value') <- value
 
@@ -860,6 +867,29 @@ updateVarSelectizeInput <- function(session = getDefaultReactiveDomain(), inputI
 }
 
 
+
+# Return the bookmarked value of input `inputId` if the session is restoring
+# it, else NULL. Only values found in `choiceValues` are kept, so a bookmarked
+# choice that no longer exists doesn't leave the input empty. Values that aren't
+# a character vector (e.g. from a hand-edited bookmark URL) are ignored.
+#
+# The value is only used during the session's first reactive flush. A later
+# first call must not replace what the user has picked since the restore.
+restoredSelectizeValue <- function(session, inputId, choiceValues) {
+  ctx <- session$restoreContext
+  if (is.null(ctx) || ctx$flushed) {
+    return(NULL)
+  }
+  value <- ctx$input$get(session$ns(inputId))
+  if (!is.character(value) || anyNA(value)) {
+    return(NULL)
+  }
+  value <- value[value %in% choiceValues]
+  if (length(value) == 0) {
+    return(NULL)
+  }
+  value
+}
 
 selectizeJSON <- function(data, req) {
   query <- parseQueryString(req$QUERY_STRING)

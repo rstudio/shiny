@@ -248,7 +248,7 @@ workerId <- local({
 #'   Resets/clears the brush with the given `brushId`, if it exists on
 #'   any `imageOutput` or `plotOutput` in the app.
 #' }
-#' \item{sendCustomMessage(type, message)}{
+#' \item{sendCustomMessage(type, message = TRUE)}{
 #'   Sends a custom message to the web page. `type` must be a
 #'   single-element character vector giving the type of message, while
 #'   `message` can be any jsonlite-encodable value. Custom messages
@@ -258,7 +258,10 @@ workerId <- local({
 #'   \code{Shiny.addCustomMessageHandler(type, function(message){...})}
 #'   as the page loads; the function you provide to
 #'   `addCustomMessageHandler` will be invoked each time
-#'   `sendCustomMessage` is called on the server.
+#'   `sendCustomMessage` is called on the server. The handler function may
+#'   take zero or one arguments; `message` defaults to `TRUE` so that
+#'   `sendCustomMessage` can be called with just a `type` when the handler
+#'   doesn't need a message value.
 #' }
 #' \item{sendBinaryMessage(type, message)}{
 #'   Similar to `sendCustomMessage`, but the message must be a raw vector
@@ -1822,7 +1825,7 @@ ShinySession <- R6Class(
       }
       private$write(c(as.raw(length(typeBytes)), typeBytes, message))
     },
-    sendCustomMessage = function(type, message) {
+    sendCustomMessage = function(type, message = TRUE) {
       data <- list()
       data[[type]] <- message
       private$sendMessage(custom = data)

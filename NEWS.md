@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## New features
+
+* `session$sendCustomMessage()`'s `message` argument is now optional, so `Shiny.addCustomMessageHandler()` handlers that don't need a message value can be declared with no parameters (thanks @ColinFay, #3102).
+
 ## Bug fixes
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)

@@ -6618,6 +6618,12 @@ ${duplicateIdMsg}`;
     onDisconnected(reloading = false) {
       if ((0, import_jquery39.default)("#shiny-disconnected-overlay").length === 0) {
         (0, import_jquery39.default)(document.body).append('<div id="shiny-disconnected-overlay"></div>');
+        const $overlayTemplate = (0, import_jquery39.default)("#shiny-disconnected-overlay-template");
+        if ($overlayTemplate.length !== 0) {
+          (0, import_jquery39.default)("#shiny-disconnected-overlay").append(
+            $overlayTemplate.contents().clone(true)
+          );
+        }
       }
       (0, import_jquery39.default)("#shiny-disconnected-overlay").toggleClass("reloading", reloading);
       if (this.$allowReconnect === true && this.$socket.allowReconnect === true || this.$allowReconnect === "force") {

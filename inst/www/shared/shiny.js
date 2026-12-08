@@ -6168,9 +6168,9 @@ ${duplicateIdMsg}`;
       this.outputStates = /* @__PURE__ */ new Map();
       this.changedOutputs = /* @__PURE__ */ new Map();
     }
-    // Mark outputs whose existence was just reported to a new server session (in
-    // its `init` message), so they show progress until the server's first round
-    // ends.
+    // Mark the outputs listed in a new session's `init` message. The server reads
+    // `init` before running any app code, so by the end of its first round it has
+    // started every one of these it's going to compute; the rest are unscheduled.
     markInitial(names) {
       for (const name of names) {
         __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, name, "initial" /* Initial */);
@@ -6875,10 +6875,8 @@ ${duplicateIdMsg}`;
       }
     }
     // Call showProgress() on any output bindings that have changed their
-    // recalculating status since the last call to takeChanges(). Besides
-    // markInitial(), only "values" (flush), "progress" and "recalculating"
-    // messages can change that status; see the state machine diagram in
-    // outputProgress.ts.
+    // recalculating status since the last call to takeChanges(). See the state
+    // machine diagram in outputProgress.ts for what changes that status.
     _updateProgress() {
       const changed = this.$outputProgress.takeChanges();
       for (const [name, recalculating] of changed.entries()) {

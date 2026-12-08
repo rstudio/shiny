@@ -141,9 +141,6 @@ test_that("a websocket message whose method isn't a single string is rejected (#
 })
 
 test_that("the first round always ends with a flush message", {
-  # The browser relies on this message to learn that the server's first round
-  # is over (see `markInitial()` in srcts/src/shiny/outputProgress.ts), even
-  # when the round produced nothing to send.
   servers <- list(
     no_observers = function(input, output) {},
     no_output_values = function(input, output) {

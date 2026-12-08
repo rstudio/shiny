@@ -13,7 +13,13 @@
  * A more polished SVG version of this diagram can be found here:
  * https://github.com/rstudio/shiny/blob/main/inst/diagrams/outputProgressStateMachine.svg
  *
- * +---------+ recalculating  +---------+
+ *   +-------------+   recalculating
+ *   | unscheduled +---------------+
+ *   +--+----+-----+               |
+ *      ^    |                     |
+ *     6|    +--5--> INVALIDATED   |
+ *      |                          v
+ * +----+----+ recalculating  +---------+
  * | INITIAL +--------------->| RUNNING |<----------------+
  * +---------+                +---+-----+                 |
  *               +-----------/     |                      |
@@ -41,21 +47,9 @@
  *  3. Value
  *  4. Error
  *  5. {progress: {type: "binding"}}
+ *  6. Flush (the `values` message that ends the server's first round)
  *
- * Not pictured above (but in the SVG): an UNSCHEDULED state, which is not
- * recalculating. Outputs the server hasn't mentioned yet are UNSCHEDULED,
- * except those the browser told the server about in its `init` message, which
- * markInitial() puts at INITIAL.
- * The server reads that `init` before running any app code, so every INITIAL
- * output it intends to compute now is mentioned before its first round ends
- * with a flush message. Edges:
- *
- *  - INITIAL -> UNSCHEDULED on a flush message: the server isn't computing it
- *    (it's hidden, assigned later such as in `observeEvent()`, or drawn some
- *    other way than `output[[id]] <- render*()`).
- *  - UNSCHEDULED -> RUNNING on `recalculating`, and -> INVALIDATED on 5. This
- *    is also where an output added after `init` (e.g. by `renderUI()`) starts,
- *    since the server has to learn about it before it can compute it.
+ * Outputs start unscheduled, except those markInitial() puts at INITIAL.
  */
 
 // The possible states of a given output.
@@ -123,9 +117,9 @@ class OutputProgressReporter {
     this.changedOutputs = new Map();
   }
 
-  // Mark outputs whose existence was just reported to a new server session (in
-  // its `init` message), so they show progress until the server's first round
-  // ends.
+  // Mark the outputs listed in a new session's `init` message. The server reads
+  // `init` before running any app code, so by the end of its first round it has
+  // started every one of these it's going to compute; the rest are unscheduled.
   markInitial(names: Iterable<string>): void {
     for (const name of names) {
       this.#setState(name, OutputStates.Initial);

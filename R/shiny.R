@@ -529,10 +529,8 @@ ShinySession <- R6Class(
     cycleStartActionQueue = 'fastqueue', # A list of actions to perform to start a cycle
     .outputs = list(),          # Keeps track of all the output observer objects
     .outputOptions = list(),     # Options for each of the output observer objects
-    # Non-empty until the first flushOutput(), so the first round always ends
-    # with a flush message, even with nothing to send. The browser relies on
-    # that message to stop showing progress on outputs the server isn't
-    # computing (see markInitial() in srcts/src/shiny/outputProgress.ts).
+    # Must start non-empty so the first round always ends with a flush message,
+    # which the browser relies on (see markInitial() in outputProgress.ts).
     progressKeys = 'character',
     showcase   = FALSE,
     fileUploadContext = 'FileUploadContext',

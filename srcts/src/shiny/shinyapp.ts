@@ -710,10 +710,8 @@ class ShinyApp {
   }
 
   // Call showProgress() on any output bindings that have changed their
-  // recalculating status since the last call to takeChanges(). Besides
-  // markInitial(), only "values" (flush), "progress" and "recalculating"
-  // messages can change that status; see the state machine diagram in
-  // outputProgress.ts.
+  // recalculating status since the last call to takeChanges(). See the state
+  // machine diagram in outputProgress.ts for what changes that status.
   private _updateProgress() {
     const changed = this.$outputProgress.takeChanges();
     for (const [name, recalculating] of changed.entries()) {

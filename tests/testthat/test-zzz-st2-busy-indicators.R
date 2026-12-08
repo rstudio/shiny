@@ -145,3 +145,53 @@ test_that("only an empty block uiOutput() trades the page pulse for a spinner", 
   expect_equal(spinner_display("populated_output"), "none")
   expect_false(identical(pulse_display(), "none"))
 })
+
+# shinycssloaders draws its own spinners, so the tests below mimic its markup
+# (the `.shiny-spinner-output-container` wrapper from withSpinner() and the
+# `#shinycssloaders-global-spinner` overlay from showPageSpinner()).
+test_that("a shinycssloaders spinner on a populated uiOutput() replaces the page pulse", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      actionButton("go", "Go"),
+      div(class = "shiny-spinner-output-container", uiOutput("ui"))
+    )
+    server <- function(input, output, session) {
+      output$ui <- renderUI({
+        if (input$go > 0) Sys.sleep(2)
+        div("clicked", input$go)
+      })
+    }
+    shinyApp(ui, server)
+  })
+
+  app$run_js("document.getElementById('go').click()")
+  app$wait_for_js("document.getElementById('ui').classList.contains('recalculating')")
+  expect_identical(
+    app$get_js("getComputedStyle(document.documentElement, '::after').display"),
+    "none"
+  )
+})
+
+test_that("a shinycssloaders page spinner replaces the page pulse", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      actionButton("slow", "Slow"),
+      div(id = "shinycssloaders-global-spinner")
+    )
+    server <- function(input, output, session) {
+      observeEvent(input$slow, Sys.sleep(2))
+    }
+    shinyApp(ui, server)
+  })
+
+  app$run_js("document.getElementById('slow').click()")
+  app$wait_for_js("document.documentElement.classList.contains('shiny-busy')")
+  expect_identical(
+    app$get_js("getComputedStyle(document.documentElement, '::after').display"),
+    "none"
+  )
+})

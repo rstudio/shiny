@@ -140,7 +140,15 @@
   &.shiny-busy:has(.recalculating.shiny-html-output:empty:not(span):not(.shiny-output-hidden))::after {
     display: none;
   }
+  // shinycssloaders::withSpinner() shows its own spinner on any output it wraps,
+  // including the UI outputs that don't get ours
+  &.shiny-busy:has(.shiny-spinner-output-container > .recalculating:not(.shiny-output-hidden))::after {
+    display: none;
+  }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {
+    display: none;
+  }
+  &.shiny-busy:has(#shinycssloaders-global-spinner)::after {
     display: none;
   }
 }
@@ -151,6 +159,10 @@
     @include shiny-page-busy;
   }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {
+    display: none;
+  }
+  // shinycssloaders::showPageSpinner() overlays the whole page
+  &.shiny-busy:has(#shinycssloaders-global-spinner)::after {
     display: none;
   }
 }

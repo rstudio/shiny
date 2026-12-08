@@ -389,7 +389,7 @@ updateNavlistPanel <- updateTabsetPanel
 #' }
 #' @export
 updateNumericInput <- function(session = getDefaultReactiveDomain(), inputId, label = NULL, value = NULL,
-  min = NULL, max = NULL, step = NULL) {
+  min = NULL, max = NULL, step = NULL, placeholder = NULL) {
 
   validate_session_object(session)
 
@@ -398,7 +398,8 @@ updateNumericInput <- function(session = getDefaultReactiveDomain(), inputId, la
     value = formatNoSci(value),
     min = formatNoSci(min),
     max = formatNoSci(max),
-    step = formatNoSci(step)
+    step = formatNoSci(step),
+    placeholder = placeholder
   ))
   session$sendInputMessage(inputId, message)
 }

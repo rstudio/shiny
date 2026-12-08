@@ -111,3 +111,32 @@ test_that("updateSelectizeInput(server = TRUE) selects the bookmarked value", {
   updateSelectizeInput(session, "single", choices = choices, server = TRUE)
   expect_null(session$lastInputMessage$value)
 })
+
+test_that("numericInput() renders a placeholder attribute", {
+  withPlaceholder <- numericInput("n", "Number", value = 5, placeholder = "Enter a number")
+  expect_match(as.character(withPlaceholder), 'placeholder="Enter a number"')
+
+  withoutPlaceholder <- numericInput("n", "Number", value = 5)
+  expect_no_match(as.character(withoutPlaceholder), "placeholder")
+})
+
+test_that("updateNumericInput() includes placeholder in the message", {
+  createSession <- function() {
+    session <- as.environment(list(
+      sendInputMessage = function(inputId, message) {
+        session$lastInputMessage <- list(id = inputId, message = message)
+      }
+    ))
+    class(session) <- "ShinySession"
+    session
+  }
+
+  session <- createSession()
+  updateNumericInput(session, "n", placeholder = "Enter a number")
+  expect_equal(session$lastInputMessage$message$placeholder, "Enter a number")
+
+  # Unset by default, like the other updateNumericInput() arguments
+  session <- createSession()
+  updateNumericInput(session, "n", value = 5)
+  expect_null(session$lastInputMessage$message$placeholder)
+})

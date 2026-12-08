@@ -2223,6 +2223,8 @@
       if (hasDefinedProperty(data, "min")) el.min = data.min ?? "";
       if (hasDefinedProperty(data, "max")) el.max = data.max ?? "";
       if (hasDefinedProperty(data, "step")) el.step = data.step ?? "";
+      if (hasDefinedProperty(data, "placeholder"))
+        el.placeholder = data.placeholder ?? "";
       await updateLabel(data.label, getLabelNode4(el));
       (0, import_jquery16.default)(el).trigger("change");
     }
@@ -2232,7 +2234,8 @@
         value: this.getValue(el),
         min: Number(el.min),
         max: Number(el.max),
-        step: Number(el.step)
+        step: Number(el.step),
+        placeholder: el.placeholder
       };
     }
   };

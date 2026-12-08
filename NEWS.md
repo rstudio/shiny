@@ -2,7 +2,7 @@
 
 ## Changes
 
-* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own loading indicators (for example, with waiter or shinybusy) may want to do this to avoid showing two. (#4109)
+* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own loading indicators (for example, with waiter or shinybusy) may want to do this to avoid showing two. (#4109, #4506)
 
 ## New features
 

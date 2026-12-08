@@ -42,9 +42,10 @@
  *  4. Error
  *  5. {progress: {type: "binding"}}
  *
- * Not pictured: an UNSCHEDULED state, which is not recalculating. Outputs the
- * server hasn't mentioned yet are UNSCHEDULED, except those the browser told
- * the server about in its `init` message, which markInitial() puts at INITIAL.
+ * Not pictured above (but in the SVG): an UNSCHEDULED state, which is not
+ * recalculating. Outputs the server hasn't mentioned yet are UNSCHEDULED,
+ * except those the browser told the server about in its `init` message, which
+ * markInitial() puts at INITIAL.
  * The server reads that `init` before running any app code, so every INITIAL
  * output it intends to compute now is mentioned before its first round ends
  * with a flush message. Edges:

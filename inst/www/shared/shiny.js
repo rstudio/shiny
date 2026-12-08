@@ -7526,6 +7526,7 @@ ${duplicateIdMsg}`;
         const id = getIdFromEl(el);
         if (!id) return;
         const hidden = !isVisible(el);
+        el.classList.toggle("shiny-output-hidden", hidden);
         if (hidden) {
           visibleOutputs.delete(id);
         } else {

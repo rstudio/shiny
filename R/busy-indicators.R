@@ -14,6 +14,19 @@
 #' `pulse` are set to `FALSE`, no busy indication is shown (other than the
 #' graying out of recalculating outputs).
 #'
+#' Apps whose UI is a hand-written `www/index.html` file don't get busy
+#' indicators by default, since that file doesn't include Shiny's page
+#' dependencies. To turn them on, add the `data-shiny-busy-spinners` and/or
+#' `data-shiny-busy-pulse` attributes to the `<html>` tag, and load the
+#' stylesheet in the `<head>`:
+#'
+#' ```html
+#' <html data-shiny-busy-spinners data-shiny-busy-pulse>
+#' <head>
+#'   <link rel="stylesheet" href="shared/busy-indicators/busy-indicators.css">
+#'   ...
+#' ```
+#'
 #' @param ... Currently ignored.
 #' @param spinners Whether to show a spinner on each calculating/recalculating
 #'   output.

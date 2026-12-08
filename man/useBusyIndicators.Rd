@@ -24,9 +24,9 @@ calculating outputs or otherwise performing tasks (e.g., producing
 downloads). When enabled, a spinner is shown on each
 calculating/recalculating output, and a pulsing banner is shown at the top of
 the page when the app is otherwise busy. Busy indication is enabled by
-default for UI created with \pkg{bslib}, but must be enabled otherwise. To
-enable/disable, include the result of this function in anywhere in the app's
-UI.
+default. To disable it (or turn off just the spinners or the pulse), include
+the result of this function anywhere in the app's UI, e.g.
+\code{useBusyIndicators(spinners = FALSE, pulse = FALSE)}.
 }
 \details{
 When both \code{spinners} and \code{pulse} are set to \code{TRUE}, the pulse is
@@ -40,7 +40,8 @@ graying out of recalculating outputs).
 library(bslib)
 
 ui <- page_fillable(
-  useBusyIndicators(),
+  # Busy indicators are on by default; keep the pulse but drop the spinners
+  useBusyIndicators(spinners = FALSE),
   card(
     card_header(
       "A plot",

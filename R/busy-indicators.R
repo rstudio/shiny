@@ -5,9 +5,9 @@
 #' downloads). When enabled, a spinner is shown on each
 #' calculating/recalculating output, and a pulsing banner is shown at the top of
 #' the page when the app is otherwise busy. Busy indication is enabled by
-#' default for UI created with \pkg{bslib}, but must be enabled otherwise. To
-#' enable/disable, include the result of this function in anywhere in the app's
-#' UI.
+#' default. To disable it (or turn off just the spinners or the pulse), include
+#' the result of this function anywhere in the app's UI, e.g.
+#' `useBusyIndicators(spinners = FALSE, pulse = FALSE)`.
 #'
 #' When both `spinners` and `pulse` are set to `TRUE`, the pulse is
 #' automatically disabled when spinner(s) are active. When both `spinners` and
@@ -30,7 +30,8 @@
 #' library(bslib)
 #'
 #' ui <- page_fillable(
-#'   useBusyIndicators(),
+#'   # Busy indicators are on by default; keep the pulse but drop the spinners
+#'   useBusyIndicators(spinners = FALSE),
 #'   card(
 #'     card_header(
 #'       "A plot",
@@ -288,7 +289,8 @@ busyIndicatorDependency <- function() {
     src = "www/shared/busy-indicators",
     package = "shiny",
     stylesheet = "busy-indicators.css",
-    # TODO-future: In next release make spinners and pulse opt-out
-    # head = as.character(useBusyIndicators())
+    # Dependency head content renders before the app's own tags, so an app's
+    # useBusyIndicators() call (even inside tags$head()) overrides this.
+    head = as.character(useBusyIndicators())
   )
 }

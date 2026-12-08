@@ -6,7 +6,6 @@ test_that("an output waiting in a hidden tab doesn't hide the page pulse", {
     library(shiny)
 
     ui <- fluidPage(
-      useBusyIndicators(),
       numericInput("n", "n", 1),
       actionButton("slow", "Slow"),
       tabsetPanel(
@@ -44,7 +43,6 @@ test_that("a visible output's spinner still replaces the page pulse", {
     library(shiny)
 
     ui <- fluidPage(
-      useBusyIndicators(),
       actionButton("slow", "Slow"),
       textOutput("txt")
     )
@@ -70,7 +68,6 @@ test_that("only an empty block uiOutput() trades the page pulse for a spinner", 
     library(shiny)
 
     ui <- fluidPage(
-      useBusyIndicators(),
       busyIndicatorOptions(spinner_delay = "0s"),
       actionButton("go_empty", "Render into empty output"),
       uiOutput("empty_output"),

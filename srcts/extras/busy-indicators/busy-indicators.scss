@@ -9,11 +9,8 @@
 
     /*
       Reserve the spinner's height only once the spinner appears, so quick
-      recalculations don't make short outputs grow and shrink (#4215).
-      Transitions follow the after-change style: entering `.recalculating`
-      waits for the delay, while leaving it drops the height immediately.
-      The opacity transition repeats shiny.scss's, because this shorthand
-      would otherwise replace it.
+      recalculations don't make short outputs grow and shrink (#4215). The
+      opacity transition repeats shiny.scss's, since this shorthand replaces it.
     */
     min-height: var(--shiny-spinner-size, 32px);
     transition: opacity 250ms ease 500ms, min-height 0s linear var(--shiny-spinner-delay, 1s);

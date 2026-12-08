@@ -34,6 +34,11 @@ automatically disabled when spinner(s) are active. When both \code{spinners} and
 \code{pulse} are set to \code{FALSE}, no busy indication is shown (other than the
 graying out of recalculating outputs).
 
+Apps that already show their own loading indicators (for example, with
+\pkg{waiter} or \pkg{shinybusy}) may want to turn Shiny's off to avoid
+showing two. Outputs wrapped in \code{shinycssloaders::withSpinner()} don't need
+this: Shiny already hides its own spinner on them.
+
 Apps whose UI is a hand-written \code{www/index.html} file don't get busy
 indicators by default, since that file doesn't include Shiny's page
 dependencies. To turn them on, add the \code{data-shiny-busy-spinners} and/or

@@ -14,6 +14,11 @@
 #' `pulse` are set to `FALSE`, no busy indication is shown (other than the
 #' graying out of recalculating outputs).
 #'
+#' Apps that already show their own loading indicators (for example, with
+#' \pkg{waiter} or \pkg{shinybusy}) may want to turn Shiny's off to avoid
+#' showing two. Outputs wrapped in `shinycssloaders::withSpinner()` don't need
+#' this: Shiny already hides its own spinner on them.
+#'
 #' Apps whose UI is a hand-written `www/index.html` file don't get busy
 #' indicators by default, since that file doesn't include Shiny's page
 #' dependencies. To turn them on, add the `data-shiny-busy-spinners` and/or
@@ -120,25 +125,27 @@ useBusyIndicators <- function(..., spinners = TRUE, pulse = TRUE, fade = TRUE) {
 #' @param spinner_color The color of the spinner. This can be any valid CSS
 #'   color. Defaults to the app's "primary" color if Bootstrap is on the page.
 #' @param spinner_size The size of the spinner. This can be any valid CSS size.
+#'   Defaults to `"32px"`.
 #' @param spinner_delay The amount of time to wait before showing the spinner.
 #'   This can be any valid CSS time and can be useful for not showing the spinner
-#'   if the computation finishes quickly.
+#'   if the computation finishes quickly. Defaults to `"1s"`, so a calculation
+#'   that finishes in under a second shows no spinner.
 #' @param spinner_selector A character string containing a CSS selector for
 #'   scoping the spinner customization. The default (`NULL`) will apply the
 #'   spinner customization to the parent element of the spinner.
 #' @param fade_opacity The opacity (a number between 0 and 1) for recalculating
-#'   output. Set to 1 to "disable" the fade.
+#'   output. Defaults to 0.3. Set to 1 to "disable" the fade.
 #' @param fade_selector A character string containing a CSS selector for
-#'   scoping the spinner customization. The default (`NULL`) will apply the
-#'   spinner customization to the parent element of the spinner.
+#'   scoping the fade customization. The default (`NULL`) will apply the
+#'   fade customization to the parent element.
 #' @param pulse_background A CSS background definition for the pulse. The
 #'   default uses a
 #'   [linear-gradient](https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient)
 #'   of the theme's indigo, purple, and pink colors.
 #' @param pulse_height The height of the pulsing banner. This can be any valid
-#'   CSS size.
+#'   CSS size. Defaults to `"3px"`.
 #' @param pulse_speed The speed of the pulsing banner. This can be any valid CSS
-#'   time.
+#'   time. Defaults to `"1.2s"`.
 #'
 #' @export
 #' @seealso [useBusyIndicators()] to disable/enable busy indicators.
@@ -168,7 +175,6 @@ useBusyIndicators <- function(..., spinners = TRUE, pulse = TRUE, fade = TRUE) {
 #' }
 #'
 #' ui <- page_fillable(
-#'   useBusyIndicators(),
 #'   input_task_button("simulate", "Simulate", icon = icon("refresh")),
 #'   layout_columns(
 #'     card_ui("ring"),

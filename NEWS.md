@@ -22,6 +22,8 @@
 
 * `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)
 
+* With `useBusyIndicators()`, a compact output (for example, a one-line `textOutput()`) no longer briefly grows to the spinner's size and back on every quick recalculation. The output reserved that extra space as soon as recalculation started, even though the spinner itself only fades in after `busyIndicatorOptions(spinner_delay)` (1 second by default); the extra space now only appears once the spinner does. (#4215)
+
 # shiny 1.15.0
 
 ## New features

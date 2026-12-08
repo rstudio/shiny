@@ -2,10 +2,8 @@ credsHeader <- function(user) {
   as.character(jsonlite::toJSON(list(user = user, groups = list()), auto_unbox = TRUE))
 }
 
-# A ShinySession whose websocket arrived through a hosting proxy (e.g. Posit
-# Connect) that identified the user as `proxyUser`. It has a download (as
-# downloadHandler() registers) and a data object (as server-side DT and
-# selectize register), both served from session-scoped URLs.
+# A download and a data object (as server-side DT and selectize use) are the
+# session-scoped routes worth protecting.
 sessionWithRoutes <- function(proxyUser = NULL) {
   request <- list()
   if (!is.null(proxyUser)) {
@@ -60,8 +58,6 @@ test_that("session routes refuse malformed or user-less credentials", {
 })
 
 test_that("session routes are served when the request carries no credentials", {
-  # Shiny Server Pro sends credentials with the websocket but not with HTTP
-  # requests, so a missing header can't be treated as a different user.
   session <- sessionWithRoutes("alice")
   expect_served(session)
 })
@@ -73,8 +69,6 @@ test_that("sessions without a proxy-identified user serve every request", {
 })
 
 test_that("an app-assigned session$user doesn't change who is served", {
-  # Apps with their own login flow assign session$user directly; only the
-  # identity supplied by the hosting proxy decides who may use session routes.
   session <- sessionWithRoutes()
   session$user <- "carol"
   expect_served(session)

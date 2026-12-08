@@ -60,10 +60,8 @@ safeFromJSON <- function(txt, ...) {
   jsonlite::fromJSON(txt, ...)
 }
 
-# Hosting proxies (Posit Connect, shinyapps.io, Shiny Server Pro) identify the
-# logged-in user with a `Shiny-Server-Credentials` header holding JSON like
-# `{"user": "alice", "groups": ["admins"]}`. Returns that list, or NULL when the
-# header is absent or malformed.
+# Hosting proxies (e.g. Posit Connect) send JSON like
+# `{"user": "alice", "groups": ["admins"]}`.
 parseShinyServerCredentials <- function(req) {
   header <- req$HTTP_SHINY_SERVER_CREDENTIALS
   if (is.null(header)) {
@@ -539,9 +537,7 @@ ShinySession <- R6Class(
     # There are some private items with a leading "."; except for the dot, these
     # items share a name with a public item.
     websocket = 'ANY',
-    # The user named by the hosting proxy's credentials header when the session
-    # started. Unlike `session$user`, apps can't reassign it, so it alone decides
-    # who may use session-scoped HTTP routes.
+    # Unlike `session$user`, apps can't reassign this.
     proxyUser = NULL,
     invalidatedOutputValues = 'Map',
     invalidatedOutputErrors = 'Map',
@@ -656,15 +652,11 @@ ShinySession <- R6Class(
       self$onSessionEnded(private$fileUploadContext$rmUploadDirs)
     },
 
-    # Session-scoped URLs (downloads, uploads, data objects) embed the session
-    # token, so they can leak. When a hosting proxy identified the session's
-    # user, refuse requests that the proxy attributes to someone else.
     requestFromSessionUser = function(req) {
       if (is.null(private$proxyUser)) {
         return(TRUE)
       }
-      # Shiny Server Pro sends credentials with the websocket but not with HTTP
-      # requests, so a missing header can't be treated as a different user.
+      # Shiny Server Pro only sends credentials with the websocket.
       if (is.null(req$HTTP_SHINY_SERVER_CREDENTIALS)) {
         return(TRUE)
       }
@@ -2309,8 +2301,7 @@ ShinySession <- R6Class(
     # Provides a mechanism for handling direct HTTP requests that are posted
     # to the session (rather than going through the websocket)
     handleRequest = function(req) {
-      # Returning NULL makes a refused request indistinguishable from an
-      # unknown session token (both end in a 404).
+      # NULL (a 404) so a refusal looks like an unknown session token.
       if (!private$requestFromSessionUser(req)) {
         return(NULL)
       }

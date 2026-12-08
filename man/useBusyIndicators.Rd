@@ -23,21 +23,22 @@ Busy indicators provide a visual cue to users when the server is busy
 calculating outputs or otherwise performing tasks (e.g., producing
 downloads). When enabled, a spinner is shown on each
 calculating/recalculating output, and a pulsing banner is shown at the top of
-the page when the app is otherwise busy. Busy indication is enabled by
-default. To disable it (or turn off just the spinners or the pulse), include
-the result of this function anywhere in the app's UI, e.g.
-\code{useBusyIndicators(spinners = FALSE, pulse = FALSE)}.
+the page when the app is otherwise busy.
+
+Busy indicators are on by default. To turn them off, include this anywhere
+in the app's UI:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{useBusyIndicators(spinners = FALSE, pulse = FALSE)
+}\if{html}{\out{</div>}}
+
+To turn off just the spinners or just the pulse, set only that argument to
+\code{FALSE}.
 }
 \details{
 When both \code{spinners} and \code{pulse} are set to \code{TRUE}, the pulse is
 automatically disabled when spinner(s) are active. When both \code{spinners} and
 \code{pulse} are set to \code{FALSE}, no busy indication is shown (other than the
 graying out of recalculating outputs).
-
-Apps that already show their own loading indicators (for example, with
-\pkg{waiter} or \pkg{shinybusy}) may want to turn Shiny's off to avoid
-showing two. Outputs wrapped in \code{shinycssloaders::withSpinner()} don't need
-this: Shiny already hides its own spinner on them.
 
 Apps whose UI is a hand-written \code{www/index.html} file don't get busy
 indicators by default, since that file doesn't include Shiny's page

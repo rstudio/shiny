@@ -65,7 +65,7 @@ test_that("a visible output's spinner still replaces the page pulse", {
   )
 })
 
-test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
+test_that("only an empty block uiOutput() trades the page pulse for a spinner", {
   app <- launch_test_app(function() {
     library(shiny)
 
@@ -74,6 +74,7 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
       busyIndicatorOptions(spinner_delay = "0s"),
       actionButton("go_empty", "Render into empty output"),
       uiOutput("empty_output"),
+      actionButton("go_inline", "Render into inline output"),
       p("before ", uiOutput("inline_output", inline = TRUE), " after"),
       actionButton("go_populated", "Re-render populated output"),
       uiOutput("populated_output")
@@ -81,7 +82,7 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
 
     server <- function(input, output, session) {
       output$empty_output <- renderUI({
-        if (is.null(input$go_empty) || input$go_empty == 0) {
+        if (input$go_empty == 0) {
           return(NULL)
         }
         Sys.sleep(0.5)
@@ -89,7 +90,7 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
       })
 
       output$inline_output <- renderUI({
-        if (is.null(input$go_empty) || input$go_empty == 0) {
+        if (input$go_inline == 0) {
           return(NULL)
         }
         Sys.sleep(0.5)
@@ -106,41 +107,44 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
     shinyApp(ui, server)
   })
 
-  spinner_display_js <- "(id) => window.getComputedStyle(
-    document.getElementById(id), '::after'
-  ).display"
-
+  spinner_display <- function(id) {
+    app$get_js(sprintf(
+      "getComputedStyle(document.getElementById('%s'), '::after').display",
+      id
+    ))
+  }
+  pulse_display <- function() {
+    app$get_js("getComputedStyle(document.documentElement, '::after').display")
+  }
   # Use run_js() (not click()) to trigger the click without shinytest2 itself
   # blocking until the app goes idle again -- we need to observe the
   # transient "recalculating" state in between.
-  app$run_js("document.getElementById('go_empty').click()")
-  app$wait_for_js(
-    "document.getElementById('empty_output').classList.contains('recalculating')"
-  )
-  expect_equal(
-    app$get_js(sprintf("(%s)('empty_output')", spinner_display_js)),
-    "block"
-  )
-  # An empty inline output has no width, so a spinner would cover the
-  # surrounding text.
-  app$wait_for_js(
-    "document.getElementById('inline_output').classList.contains('recalculating')"
-  )
-  expect_equal(
-    app$get_js(sprintf("(%s)('inline_output')", spinner_display_js)),
-    "none"
-  )
-  app$wait_for_js(
-    "!document.getElementById('empty_output').classList.contains('recalculating')"
-  )
+  start_recalculating <- function(button, id) {
+    app$run_js(sprintf("document.getElementById('%s').click()", button))
+    app$wait_for_js(sprintf(
+      "document.documentElement.classList.contains('shiny-busy') &&
+        document.getElementById('%s').classList.contains('recalculating')",
+      id
+    ))
+  }
+  wait_for_idle <- function() {
+    app$wait_for_js("!document.documentElement.classList.contains('shiny-busy')")
+  }
+
+  start_recalculating("go_empty", "empty_output")
+  expect_equal(spinner_display("empty_output"), "block")
+  expect_equal(pulse_display(), "none")
+  wait_for_idle()
   expect_equal(app$get_text("#empty_output"), "now populated")
 
-  app$run_js("document.getElementById('go_populated').click()")
-  app$wait_for_js(
-    "document.getElementById('populated_output').classList.contains('recalculating')"
-  )
-  expect_equal(
-    app$get_js(sprintf("(%s)('populated_output')", spinner_display_js)),
-    "none"
-  )
+  # An empty inline output has no width, so a spinner would cover the
+  # surrounding text.
+  start_recalculating("go_inline", "inline_output")
+  expect_equal(spinner_display("inline_output"), "none")
+  expect_false(identical(pulse_display(), "none"))
+  wait_for_idle()
+
+  start_recalculating("go_populated", "populated_output")
+  expect_equal(spinner_display("populated_output"), "none")
+  expect_false(identical(pulse_display(), "none"))
 })

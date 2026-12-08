@@ -165,6 +165,9 @@ class ShinyApp {
     if (this.$socket)
       throw "Connect was already called on this application object";
 
+    this.$outputProgress.markInitial(Object.keys(this.$bindings));
+    this._updateProgress();
+
     this.$socket = this.createSocket();
     this.$initialInput = initialInput;
     $.extend(this.$inputValues, initialInput);
@@ -190,6 +193,8 @@ class ShinyApp {
     // output's progress lifecycle. Drop the state we accumulated for the
     // previous session so those messages aren't seen as illegal transitions.
     this.$outputProgress.reset();
+    this.$outputProgress.markInitial(Object.keys(this.$bindings));
+    this._updateProgress();
 
     this.$socket = this.createSocket();
     this.$initialInput = $.extend({}, this.$inputValues);
@@ -705,11 +710,10 @@ class ShinyApp {
   }
 
   // Call showProgress() on any output bindings that have changed their
-  // recalculating status since the last call to takeChanges().
-  // Note that we only need to call this function when a "flush" (i.e. "values")
-  // message or a "progress" message is received since these are the only
-  // two types of messages that can change the recalculating status. For more,
-  // see the state machine diagram in outputProgress.ts.
+  // recalculating status since the last call to takeChanges(). Besides
+  // markInitial(), only "values" (flush), "progress" and "recalculating"
+  // messages can change that status; see the state machine diagram in
+  // outputProgress.ts.
   private _updateProgress() {
     const changed = this.$outputProgress.takeChanges();
     for (const [name, recalculating] of changed.entries()) {
@@ -911,6 +915,8 @@ class ShinyApp {
             $().trigger("shiny:" + message.status);
           }
         }
+
+        this._updateProgress();
       },
     );
 

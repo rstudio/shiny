@@ -206,6 +206,16 @@ JS side, in `srcts/src/bindings/`:
   (registration order in `_init()`).
 - `ShinyClass` (`srcts/src/shiny/index.ts`) becomes `window.Shiny` in
   `srcts/src/initialize/index.ts`.
+- **Output progress ("recalculating") labels:** `OutputProgressReporter`
+  (`srcts/src/shiny/outputProgress.ts`) decides which outputs carry the
+  `.recalculating` class that spinners and the top bar's suppression rule key
+  off. Outputs on the page when the browser sends `init` are labelled
+  (`markInitial()` in `connect()`/`reconnect()`), because the server reads
+  their hidden-state notes before running the server function. The first
+  flush message ends the first round and clears any the server never
+  mentioned. Outputs added later are unlabelled until the server sends
+  `recalculating` or `progress` for them. R always sends that first flush
+  because `progressKeys` starts non-empty; `test-server.R` pins it.
 
 ## Async: Promises, ExtendedTask, bindCache, bindEvent
 

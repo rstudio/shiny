@@ -6168,6 +6168,14 @@ ${duplicateIdMsg}`;
       this.outputStates = /* @__PURE__ */ new Map();
       this.changedOutputs = /* @__PURE__ */ new Map();
     }
+    // Mark outputs whose existence was just reported to a new server session (in
+    // its `init` message), so they show progress until the server's first round
+    // ends.
+    markInitial(names) {
+      for (const name of names) {
+        __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, name, "initial" /* Initial */);
+      }
+    }
     // Returns whether the output is recalculating or not.
     isRecalculating(name) {
       const state = __privateMethod(this, _OutputProgressReporter_instances, getState_fn).call(this, name);
@@ -6203,6 +6211,7 @@ ${duplicateIdMsg}`;
       switch (state) {
         case "initial" /* Initial */:
         case "invalidated" /* Invalidated */:
+        case "unscheduled" /* Unscheduled */:
           __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, name, "running" /* Running */);
           break;
         default:
@@ -6237,6 +6246,10 @@ ${duplicateIdMsg}`;
         case "idle" /* Idle */:
           __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, name, "cancel" /* Cancel */);
           break;
+        case "initial" /* Initial */:
+          __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, name, "unscheduled" /* Unscheduled */);
+          break;
+        case "unscheduled" /* Unscheduled */:
         case "value" /* Value */:
         case "error" /* Error */:
         case "cancel" /* Cancel */:
@@ -6272,6 +6285,7 @@ ${duplicateIdMsg}`;
         case "cancel" /* Cancel */:
         case "persistent" /* Persistent */:
         case "idle" /* Idle */:
+        case "unscheduled" /* Unscheduled */:
           __privateMethod(this, _OutputProgressReporter_instances, setState_fn).call(this, id, "invalidated" /* Invalidated */);
           break;
         default:
@@ -6298,7 +6312,7 @@ ${duplicateIdMsg}`;
     }
   };
   getState_fn = function(name) {
-    return this.outputStates.get(name) ?? "initial" /* Initial */;
+    return this.outputStates.get(name) ?? "unscheduled" /* Unscheduled */;
   };
   setState_fn = function(name, state) {
     const oldRecalc = this.isRecalculating(name);
@@ -6509,6 +6523,8 @@ ${duplicateIdMsg}`;
     connect(initialInput) {
       if (this.$socket)
         throw "Connect was already called on this application object";
+      this.$outputProgress.markInitial(Object.keys(this.$bindings));
+      this._updateProgress();
       this.$socket = this.createSocket();
       this.$initialInput = initialInput;
       import_jquery39.default.extend(this.$inputValues, initialInput);
@@ -6522,6 +6538,8 @@ ${duplicateIdMsg}`;
       if (this.isConnected())
         throw "Attempted to reconnect, but already connected.";
       this.$outputProgress.reset();
+      this.$outputProgress.markInitial(Object.keys(this.$bindings));
+      this._updateProgress();
       this.$socket = this.createSocket();
       this.$initialInput = import_jquery39.default.extend({}, this.$inputValues);
       this.$updateConditionals();
@@ -6857,11 +6875,10 @@ ${duplicateIdMsg}`;
       }
     }
     // Call showProgress() on any output bindings that have changed their
-    // recalculating status since the last call to takeChanges().
-    // Note that we only need to call this function when a "flush" (i.e. "values")
-    // message or a "progress" message is received since these are the only
-    // two types of messages that can change the recalculating status. For more,
-    // see the state machine diagram in outputProgress.ts.
+    // recalculating status since the last call to takeChanges(). Besides
+    // markInitial(), only "values" (flush), "progress" and "recalculating"
+    // messages can change that status; see the state machine diagram in
+    // outputProgress.ts.
     _updateProgress() {
       const changed = this.$outputProgress.takeChanges();
       for (const [name, recalculating] of changed.entries()) {
@@ -7013,6 +7030,7 @@ ${duplicateIdMsg}`;
               (0, import_jquery39.default)().trigger("shiny:" + message.status);
             }
           }
+          this._updateProgress();
         }
       );
       addMessageHandler("reload", (message) => {

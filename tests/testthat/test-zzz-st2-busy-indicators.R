@@ -117,12 +117,11 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
   app$wait_for_js(
     "document.getElementById('empty_output').classList.contains('recalculating')"
   )
-  # While an *empty* uiOutput() is recalculating, the spinner should show.
   expect_equal(
     app$get_js(sprintf("(%s)('empty_output')", spinner_display_js)),
     "block"
   )
-  # ...but an empty inline one has no width, so a spinner would cover the
+  # An empty inline output has no width, so a spinner would cover the
   # surrounding text.
   app$wait_for_js(
     "document.getElementById('inline_output').classList.contains('recalculating')"
@@ -136,7 +135,6 @@ test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
   )
   expect_equal(app$get_text("#empty_output"), "now populated")
 
-  # Now that it's populated, re-rendering it should NOT show a spinner.
   app$run_js("document.getElementById('go_populated').click()")
   app$wait_for_js(
     "document.getElementById('populated_output').classList.contains('recalculating')"

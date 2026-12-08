@@ -6,9 +6,9 @@
 
 ## Bug fixes
 
-* With busy indicators on (`useBusyIndicators()`), outputs no longer show a spinner forever when the server isn't computing them: for example, an output whose `render*()` is assigned later inside `observeEvent()`, an output drawn some other way (such as by ggvis, #4116), or an output in a tab that hasn't been opened yet. Such outputs also no longer stop the page-level busy bar from appearing. Spinners now also show again while outputs re-render after a reconnect. (#4503)
+* Outputs no longer stay faded out (or, with busy indicators on, show a spinner forever) when the server isn't computing them, such as a plot drawn by ggvis (#4116), an output whose `render*()` is assigned later inside `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs also show as recalculating again while they re-render after a reconnect. (#4503)
 
-* With busy indicators on, the page-level busy bar now appears while the server is busy even if an output in a hidden tab or panel is waiting to re-render. Previously, that hidden output's (invisible) spinner kept the bar from showing, so a slow action could show no busy indicator at all. (#4503)
+* With busy indicators on, an output in a hidden tab or panel no longer keeps the page-level busy bar from appearing. Previously, if such an output hadn't rendered yet or was waiting to re-render, a slow action could show no busy indicator at all. (#4503)
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 

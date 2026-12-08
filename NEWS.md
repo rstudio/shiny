@@ -10,7 +10,7 @@
 
 * With busy indicators on, an output in a hidden tab or panel no longer keeps the page-level busy bar from appearing. Previously, if such an output hadn't rendered yet or was waiting to re-render, a slow action could show no busy indicator at all. (#4503)
 
-* An empty `uiOutput()`/`htmlOutput()` (for example, on first render, or after a previous render returned `NULL`) now shows the busy spinner while it's calculating, instead of silently appearing blank. A populated `uiOutput()` is unaffected: it still fades in place, with no spinner.
+* An empty `uiOutput()`/`htmlOutput()` (for example, on first render, or after a previous render returned `NULL`) now shows the busy spinner while it's calculating, instead of silently appearing blank. A populated `uiOutput()` is unaffected: it still fades in place, with no spinner. (#4283, #4505)
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 

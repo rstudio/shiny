@@ -13,13 +13,7 @@
  * A more polished SVG version of this diagram can be found here:
  * https://github.com/rstudio/shiny/blob/main/inst/diagrams/outputProgressStateMachine.svg
  *
- *   +-------------+   recalculating
- *   | unscheduled +---------------+
- *   +--+----+-----+               |
- *      ^    |                     |
- *     6|    +--5--> INVALIDATED   |
- *      |                          v
- * +----+----+ recalculating  +---------+
+ * +---------+ recalculating  +---------+
  * | INITIAL +--------------->| RUNNING |<----------------+
  * +---------+                +---+-----+                 |
  *               +-----------/     |                      |
@@ -49,7 +43,19 @@
  *  5. {progress: {type: "binding"}}
  *  6. Flush (the `values` message that ends the server's first round)
  *
- * Outputs start unscheduled, except those markInitial() puts at INITIAL.
+ * Outputs listed in the browser's `init` message start at INITIAL (see
+ * markInitial()); all others start unscheduled, which the diagram above
+ * leaves out:
+ *
+ * +---------+   6   +-------------+  recalculating  +---------+
+ * | INITIAL +------>| unscheduled +---------------->| RUNNING |
+ * +---------+       +------+------+                 +---------+
+ *                          |
+ *                         5|
+ *                          v
+ *                   +-------------+
+ *                   | INVALIDATED |
+ *                   +-------------+
  */
 
 // The possible states of a given output.

@@ -64,3 +64,85 @@ test_that("a visible output's spinner still replaces the page pulse", {
     "none"
   )
 })
+
+test_that("an empty uiOutput() shows a spinner, but a populated one does not", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      useBusyIndicators(),
+      busyIndicatorOptions(spinner_delay = "0s"),
+      actionButton("go_empty", "Render into empty output"),
+      uiOutput("empty_output"),
+      p("before ", uiOutput("inline_output", inline = TRUE), " after"),
+      actionButton("go_populated", "Re-render populated output"),
+      uiOutput("populated_output")
+    )
+
+    server <- function(input, output, session) {
+      output$empty_output <- renderUI({
+        if (is.null(input$go_empty) || input$go_empty == 0) {
+          return(NULL)
+        }
+        Sys.sleep(0.5)
+        div("now populated")
+      })
+
+      output$inline_output <- renderUI({
+        if (is.null(input$go_empty) || input$go_empty == 0) {
+          return(NULL)
+        }
+        Sys.sleep(0.5)
+        "inline"
+      })
+
+      output$populated_output <- renderUI({
+        input$go_populated
+        Sys.sleep(0.5)
+        div("populated ", input$go_populated)
+      })
+    }
+
+    shinyApp(ui, server)
+  })
+
+  spinner_display_js <- "(id) => window.getComputedStyle(
+    document.getElementById(id), '::after'
+  ).display"
+
+  # Use run_js() (not click()) to trigger the click without shinytest2 itself
+  # blocking until the app goes idle again -- we need to observe the
+  # transient "recalculating" state in between.
+  app$run_js("document.getElementById('go_empty').click()")
+  app$wait_for_js(
+    "document.getElementById('empty_output').classList.contains('recalculating')"
+  )
+  # While an *empty* uiOutput() is recalculating, the spinner should show.
+  expect_equal(
+    app$get_js(sprintf("(%s)('empty_output')", spinner_display_js)),
+    "block"
+  )
+  # ...but an empty inline one has no width, so a spinner would cover the
+  # surrounding text.
+  app$wait_for_js(
+    "document.getElementById('inline_output').classList.contains('recalculating')"
+  )
+  expect_equal(
+    app$get_js(sprintf("(%s)('inline_output')", spinner_display_js)),
+    "none"
+  )
+  app$wait_for_js(
+    "!document.getElementById('empty_output').classList.contains('recalculating')"
+  )
+  expect_equal(app$get_text("#empty_output"), "now populated")
+
+  # Now that it's populated, re-rendering it should NOT show a spinner.
+  app$run_js("document.getElementById('go_populated').click()")
+  app$wait_for_js(
+    "document.getElementById('populated_output').classList.contains('recalculating')"
+  )
+  expect_equal(
+    app$get_js(sprintf("(%s)('populated_output')", spinner_display_js)),
+    "none"
+  )
+})

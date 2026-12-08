@@ -73,12 +73,13 @@
     }
 
     /*
-      Disable spinner on uiOutput() mainly because (for other reasons) it has
-      `display:contents`, which breaks the ::after positioning.
-      Note that, even if we could position it, we'd probably want to disable it
-      if it has recalculating children.
+      Only an *empty*, block uiOutput()/htmlOutput() gets a spinner. Once
+      populated, bslib gives it `display:contents` (no box to position the
+      spinner in), and it may contain nested outputs with their own spinners.
+      An empty inline (`<span>`) output has zero width, so a spinner would
+      spill over the surrounding text.
     */
-    &.shiny-html-output:not(.shiny-table-output)::after {
+    &.shiny-html-output:not(.shiny-table-output):is(:not(:empty), span)::after {
       display: none;
     }
   }
@@ -128,11 +129,15 @@
     @include shiny-page-busy;
   }
   // Hide the pulse if there are spinners on the page
-  // (Note: UI outputs don't get spinners, and hidden outputs' spinners can't be seen)
+  // (Note: only empty block UI outputs get spinners, and hidden outputs'
+  // spinners can't be seen)
   &.shiny-busy:has(.recalculating:not(.shiny-html-output):not(.shiny-output-hidden))::after {
     display: none;
   }
   &.shiny-busy:has(.recalculating.shiny-table-output:not(.shiny-output-hidden))::after {
+    display: none;
+  }
+  &.shiny-busy:has(.recalculating.shiny-html-output:empty:not(span):not(.shiny-output-hidden))::after {
     display: none;
   }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {

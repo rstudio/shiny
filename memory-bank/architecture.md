@@ -215,7 +215,10 @@ JS side, in `srcts/src/bindings/`:
   flush message ends the first round and clears any the server never
   mentioned. Outputs added later are unlabelled until the server sends
   `recalculating` or `progress` for them. R always sends that first flush
-  because `progressKeys` starts non-empty; `test-server.R` pins it.
+  because `progressKeys` starts non-empty; `test-server.R` pins it. The top
+  bar's suppression rule ignores outputs marked `.shiny-output-hidden`, which
+  `doSendHiddenState()` (`srcts/src/shiny/index.ts`) toggles whenever it
+  reports an output's hidden state to the server.
 
 ## Async: Promises, ExtendedTask, bindCache, bindEvent
 

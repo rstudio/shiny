@@ -80,6 +80,10 @@
   one-line `textOutput()`) briefly grow to the spinner's size and back on
   every quick recalculation (#4215, #4504).
 
+## Improvements
+
+* The `reactiveVal()` documentation now explains how to reset an existing reactive value and how reassignment affects reactive dependencies. (thanks @M-Colley, #4432, #4496)
+
 # shiny 1.15.0
 
 ## New features

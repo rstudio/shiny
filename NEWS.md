@@ -2,7 +2,7 @@
 
 ## Changes
 
-* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner's type, color, or how long it waits before appearing), use `busyIndicatorOptions()`. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own loading indicators (for example, with waiter or shinybusy) may want to do this to avoid showing two. Apps that serve their own `www/index.html` aren't affected; see `?useBusyIndicators` to turn indicators on there. (#4109, #4506)
+* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner's type, color, or how long it waits before appearing), use `busyIndicatorOptions()`. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own page-level busy indicator (for example, with `shinybusy::add_busy_bar()`) may want to do this to avoid showing two. Apps that serve their own `www/index.html` aren't affected; see `?useBusyIndicators` to turn indicators on there. (#4109, #4506)
 
 ## New features
 
@@ -15,6 +15,8 @@
 * With busy indicators on, an output in a hidden tab or panel no longer keeps the page-level busy bar from appearing. Previously, if such an output hadn't rendered yet or was waiting to re-render, a slow action could show no busy indicator at all. (#4503)
 
 * An empty `uiOutput()`/`htmlOutput()` (for example, on first render, or after a previous render returned `NULL`) now shows the busy spinner while it's calculating, instead of silently appearing blank. A populated `uiOutput()` is unaffected: it still fades in place, with no spinner. (#4283, #4505)
+
+* Busy indicators no longer double up with the loading spinners of other popular packages. Shiny's spinner is now hidden on outputs wrapped in `shinycustomloader::withLoader()`, set up with `shinybusy::add_loading_state()`, or covered by a waiter (for example, `waiter::autoWaiter()`), as it already was inside `shinycssloaders::withSpinner()`. The page-level busy bar is also hidden while any of these show a spinner on a `uiOutput()`, or while `shinycssloaders::showPageSpinner()` is showing. (#4508)
 
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 

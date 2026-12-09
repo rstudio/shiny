@@ -145,3 +145,118 @@ test_that("only an empty block uiOutput() trades the page pulse for a spinner", 
   expect_equal(spinner_display("populated_output"), "none")
   expect_false(identical(pulse_display(), "none"))
 })
+
+# Other packages draw their own spinners on outputs, so the tests below mimic
+# their markup: the wrappers from shinycssloaders::withSpinner() and
+# shinycustomloader::withLoader(), the class shinybusy::add_loading_state() adds
+# to the output, and the overlay a waiter adds inside the output.
+test_that("another package's spinner on an output replaces ours", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      busyIndicatorOptions(spinner_delay = "0s"),
+      actionButton("go", "Go"),
+      div(class = "shiny-spinner-output-container", textOutput("cssloaders")),
+      div(class = "shiny-loader-output-container", textOutput("customloader")),
+      tagAppendAttributes(textOutput("shinybusy"), class = "shinybusy-block"),
+      textOutput("waiter"),
+      textOutput("plain")
+    )
+    server <- function(input, output, session) {
+      for (id in c("cssloaders", "customloader", "shinybusy", "waiter", "plain")) {
+        local({
+          id <- id
+          output[[id]] <- renderText({
+            if (input$go > 0) Sys.sleep(1)
+            paste(id, input$go)
+          })
+        })
+      }
+    }
+    shinyApp(ui, server)
+  })
+
+  app$run_js(
+    "document.getElementById('waiter').insertAdjacentHTML('beforeend', '<div class=\"waiter-overlay\"></div>')"
+  )
+  app$run_js("document.getElementById('go').click()")
+  app$wait_for_js("document.querySelectorAll('.recalculating').length === 5")
+  spinner_widths <- app$get_js(
+    "Object.fromEntries(
+      [...document.querySelectorAll('.recalculating')].map(
+        el => [el.id, getComputedStyle(el, '::after').width]
+      )
+    )"
+  )
+  expect_equal(
+    spinner_widths,
+    list(cssloaders = "0px", customloader = "0px", shinybusy = "0px", waiter = "0px", plain = "32px")
+  )
+})
+
+test_that("another package's spinner on a populated uiOutput() replaces the page pulse", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ids <- c("cssloaders", "customloader", "shinybusy", "waiter")
+    ui <- fluidPage(
+      lapply(ids, function(id) actionButton(paste0("go_", id), id)),
+      div(class = "shiny-spinner-output-container", uiOutput("cssloaders")),
+      div(class = "shiny-loader-output-container", uiOutput("customloader")),
+      tagAppendAttributes(uiOutput("shinybusy"), class = "shinybusy-block"),
+      uiOutput("waiter")
+    )
+    server <- function(input, output, session) {
+      for (id in ids) {
+        local({
+          id <- id
+          output[[id]] <- renderUI({
+            n <- input[[paste0("go_", id)]]
+            if (n > 0) Sys.sleep(1)
+            div(id, n)
+          })
+        })
+      }
+    }
+    shinyApp(ui, server)
+  })
+
+  app$run_js(
+    "document.getElementById('waiter').insertAdjacentHTML('beforeend', '<div class=\"waiter-overlay\"></div>')"
+  )
+  for (id in c("cssloaders", "customloader", "shinybusy", "waiter")) {
+    app$run_js(sprintf("document.getElementById('go_%s').click()", id))
+    app$wait_for_js(sprintf(
+      "document.getElementById('%s').classList.contains('recalculating')", id
+    ))
+    expect_identical(
+      app$get_js("getComputedStyle(document.documentElement, '::after').display"),
+      "none",
+      info = id
+    )
+    app$wait_for_idle()
+  }
+})
+
+test_that("a shinycssloaders page spinner replaces the page pulse", {
+  app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      actionButton("slow", "Slow"),
+      div(id = "shinycssloaders-global-spinner")
+    )
+    server <- function(input, output, session) {
+      observeEvent(input$slow, Sys.sleep(2))
+    }
+    shinyApp(ui, server)
+  })
+
+  app$run_js("document.getElementById('slow').click()")
+  app$wait_for_js("document.documentElement.classList.contains('shiny-busy')")
+  expect_identical(
+    app$get_js("getComputedStyle(document.documentElement, '::after').display"),
+    "none"
+  )
+})

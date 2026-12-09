@@ -100,3 +100,17 @@ test_that("sliderInput validation", {
   expect_error(sliderInput('s', 's', x-1, c(x, x, x), x))
   expect_error(sliderInput('s', 's', c(x, x, x), x+1, x))
 })
+
+test_that("sliderInput() warns about and reorders a decreasing range (#3020)", {
+  expect_snapshot(si <- sliderInput("a", "a", min = 1, max = 20, value = c(10, 1)))
+
+  attrs <- tagQuery(si)$find("input")$selectedTags()[[1]]$attribs
+  expect_equal(attrs[["data-from"]], "1")
+  expect_equal(attrs[["data-to"]], "10")
+
+  d <- as.Date("2020-01-10")
+  expect_warning(
+    sliderInput("d", "d", min = d - 10, max = d + 10, value = c(d + 5, d - 5)),
+    "increasing order"
+  )
+})

@@ -28,6 +28,8 @@
 
 * When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
 
+* `sliderInput()` now warns when a range `value` is in decreasing order, such as `value = c(10, 1)`, and swaps the two values. Before, the slider silently showed both handles at the lower value. (thanks @aalucaci, #3020, #3054)
+
 * `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)
 
 * With `useBusyIndicators()`, a compact output (for example, a one-line `textOutput()`) no longer briefly grows to the spinner's size and back on every quick recalculation. The output reserved that extra space as soon as recalculation started, even though the spinner itself only fades in after `busyIndicatorOptions(spinner_delay)` (1 second by default); the extra space now only appears once the spinner does. (#4215, #4504)

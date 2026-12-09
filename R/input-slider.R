@@ -81,6 +81,16 @@ sliderInput <- function(inputId, label, min, max, value, step = NULL,
                         timeFormat = NULL, timezone = NULL, dragRange = TRUE) {
   validate_slider_value(min, max, value, "sliderInput")
 
+  if (length(value) == 2 && value[2] < value[1]) {
+    value <- rev(value)
+    warning(call. = FALSE,
+      sprintf(
+        "In sliderInput(): `value` should be in increasing order; using value = c(%s).",
+        paste(as.character(value), collapse = ", ")
+      )
+    )
+  }
+
   dataType <- getSliderType(min, max, value)
 
   if (is.null(timeFormat)) {

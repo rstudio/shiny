@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">shiny</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.15.0.9000</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.16.0</span>
       </span>
     </div>
 
@@ -44,27 +44,28 @@
   <div class="col-md-9 contents">
     <div class="page-header">
       <h1 data-toc-skip>Changelog <small></small></h1>
-      <small>Source: <a href="https://github.com/rstudio/shiny/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/rstudio/shiny/blob/rc-v1.16.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="page-header" data-toc-text="development version" id="shiny-development-version">shiny (development version)<a class="anchor" aria-label="anchor" href="#shiny-development-version"></a></h2>
+<h2 class="page-header" data-toc-text="1.16.0" id="shiny-1160">shiny 1.16.0<a class="anchor" aria-label="anchor" href="#shiny-1160"></a></h2>
 <div class="section level3">
-<h3 id="changes-development-version">Changes<a class="anchor" aria-label="anchor" href="#changes-development-version"></a></h3>
-<ul><li>Busy indicators (<code><a href="../reference/useBusyIndicators.html">useBusyIndicators()</a></code>) are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner’s type, color, or how long it waits before appearing), use <code><a href="../reference/busyIndicatorOptions.html">busyIndicatorOptions()</a></code>. To turn them off, put <code>useBusyIndicators(spinners = FALSE, pulse = FALSE)</code> anywhere in your app’s UI (or set just one of the two to <code>FALSE</code>). Apps that already show their own page-level busy indicator (for example, with <code>shinybusy::add_busy_bar()</code>) may want to do this to avoid showing two. Apps that serve their own <code>www/index.html</code> aren’t affected; see <code><a href="../reference/useBusyIndicators.html">?useBusyIndicators</a></code> to turn indicators on there (<a href="https://github.com/rstudio/shiny/issues/4109" class="external-link">#4109</a>, <a href="https://github.com/rstudio/shiny/issues/4506" class="external-link">#4506</a>).</li>
+<h3 id="changes-1-16-0">Changes<a class="anchor" aria-label="anchor" href="#changes-1-16-0"></a></h3>
+<ul><li><p>Shiny apps now reject WebSocket connections opened by web pages on other sites, which could previously connect to an app with the visitor’s cookies and network access (Cross-Site WebSocket Hijacking). A connection is refused with HTTP 403 when its <code>Origin</code> header does not match the host the request was sent to. If an app behind a reverse proxy now loads and then immediately disconnects, the proxy is rewriting the <code>Host</code> header: have it forward the original host (as <code>Host</code> or <code>X-Forwarded-Host</code>), or list the app’s public origin in the new <code>SHINY_WEBSOCKET_ALLOWED_ORIGINS</code> environment variable (comma-separated). To log such connections instead of refusing them, set the <code>SHINY_WEBSOCKET_CHECK_ORIGIN</code> environment variable to <code>"warn"</code>; to turn the check off, set it to <code>"off"</code>. Apps hosted on Posit products (Posit Connect, Posit Workbench, Posit Cloud, and shinyapps.io) are not affected. Previewing an app in Positron in a browser (outside Posit Workbench) requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).</p></li>
+<li><p>Busy indicators (<code><a href="../reference/useBusyIndicators.html">useBusyIndicators()</a></code>) are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner’s type, color, or how long it waits before appearing), use <code><a href="../reference/busyIndicatorOptions.html">busyIndicatorOptions()</a></code>. To turn them off, put <code>useBusyIndicators(spinners = FALSE, pulse = FALSE)</code> anywhere in your app’s UI (or set just one of the two to <code>FALSE</code>). Apps that already show their own page-level busy indicator (for example, with <code>shinybusy::add_busy_bar()</code>) may want to do this to avoid showing two. Apps that serve their own <code>www/index.html</code> aren’t affected; see <code><a href="../reference/useBusyIndicators.html">?useBusyIndicators</a></code> to turn indicators on there (<a href="https://github.com/rstudio/shiny/issues/4109" class="external-link">#4109</a>, <a href="https://github.com/rstudio/shiny/issues/4506" class="external-link">#4506</a>).</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
+<h3 id="new-features-1-16-0">New features<a class="anchor" aria-label="anchor" href="#new-features-1-16-0"></a></h3>
 <ul><li>
 <code><a href="../reference/numericInput.html">numericInput()</a></code> and <code><a href="../reference/updateNumericInput.html">updateNumericInput()</a></code> gain a <code>placeholder</code> argument, like <code><a href="../reference/textInput.html">textInput()</a></code> and <code><a href="../reference/updateTextInput.html">updateTextInput()</a></code> (<a href="https://github.com/kaasasolut" class="external-link">@kaasasolut</a>, <a href="https://github.com/rstudio/shiny/issues/2341" class="external-link">#2341</a>, <a href="https://github.com/rstudio/shiny/issues/4501" class="external-link">#4501</a>).</li>
 </ul></div>
 <div class="section level3">
-<h3 id="improvements-development-version">Improvements<a class="anchor" aria-label="anchor" href="#improvements-development-version"></a></h3>
+<h3 id="improvements-1-16-0">Improvements<a class="anchor" aria-label="anchor" href="#improvements-1-16-0"></a></h3>
 <ul><li><p>On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Another logged-in user who gets hold of one of these links (for example, a copied download URL) can no longer use it (<a href="https://github.com/rstudio/shiny/issues/3748" class="external-link">#3748</a>, <a href="https://github.com/rstudio/shiny/issues/3766" class="external-link">#3766</a>).</p></li>
 <li><p>File input values (<code>input$&lt;id&gt;$datapath</code>) now only accept paths to files the session itself wrote, such as uploads and files restored from a bookmark. If a custom input sends a value with an element whose name starts with <code>datapath</code>, rename that element (GHSA-23cq-h92g-4c47).</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<h3 id="bug-fixes-1-16-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-16-0"></a></h3>
 <ul><li><p>Outputs no longer stay faded out (or, with busy indicators on, show a spinner forever) when the server isn’t computing them, such as a plot drawn by ggvis (<a href="https://github.com/rstudio/shiny/issues/4116" class="external-link">#4116</a>), an output whose <code>render*()</code> is assigned later inside <code><a href="../reference/observeEvent.html">observeEvent()</a></code>, or an output in a tab that hasn’t been opened yet. Outputs also show as recalculating while they re-render after a reconnect (<a href="https://github.com/rstudio/shiny/issues/4503" class="external-link">#4503</a>).</p></li>
 <li><p>With busy indicators on, an output in a hidden tab or panel that hasn’t rendered yet, or is waiting to re-render, no longer keeps the page-level busy bar from appearing during a slow action (<a href="https://github.com/rstudio/shiny/issues/4503" class="external-link">#4503</a>).</p></li>
 <li><p>Busy indicators no longer double up with other packages’ loading spinners. Shiny’s spinner is now hidden on outputs wrapped in <code>shinycustomloader::withLoader()</code>, set up with <code>shinybusy::add_loading_state()</code>, or covered by a waiter (for example, <code>waiter::autoWaiter()</code>), as it already was inside <code>shinycssloaders::withSpinner()</code>. The page-level busy bar is also hidden while any of these show a spinner on a <code><a href="../reference/htmlOutput.html">uiOutput()</a></code>, or while <code>shinycssloaders::showPageSpinner()</code> is showing (<a href="https://github.com/rstudio/shiny/issues/4508" class="external-link">#4508</a>).</p></li>

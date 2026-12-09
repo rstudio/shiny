@@ -555,7 +555,11 @@ restoreInput <- function(id, default) {
 #' When `mode = "push"`, the function called is
 #' `window.history.pushState(null, null, queryString)`.
 #'
-#' @param queryString The new query string to show in the location bar.
+#' @param queryString The new query string to show in the location bar. To
+#'   remove the query string (and hash) entirely, use `mode = "replace"` and
+#'   pass the app's path, `session$clientData$url_pathname`. Don't use `"/"`:
+#'   it points the location bar at the root of the server, which is not the
+#'   app when the app is hosted under a subpath.
 #' @param mode When the query string is updated, should the current history
 #'   entry be replaced (default), or should a new history entry be pushed onto
 #'   the history stack? The former should only be used in a live bookmarking

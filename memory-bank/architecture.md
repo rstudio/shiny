@@ -206,6 +206,10 @@ JS side, in `srcts/src/bindings/`:
   (registration order in `_init()`).
 - `ShinyClass` (`srcts/src/shiny/index.ts`) becomes `window.Shiny` in
   `srcts/src/initialize/index.ts`.
+- **Output progress (`.recalculating`):** a state machine in
+  `srcts/src/shiny/outputProgress.ts` decides which outputs carry the class.
+  Outputs present at `init` are marked until the server's first flush; later
+  ones wait for the server to mention them. See the diagram there.
 
 ## Async: Promises, ExtendedTask, bindCache, bindEvent
 

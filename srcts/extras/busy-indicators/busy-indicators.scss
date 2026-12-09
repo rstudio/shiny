@@ -121,11 +121,11 @@
     @include shiny-page-busy;
   }
   // Hide the pulse if there are spinners on the page
-  // (Note: UI outputs don't get spinners)
-  &.shiny-busy:has(.recalculating:not(.shiny-html-output))::after {
+  // (Note: UI outputs don't get spinners, and hidden outputs' spinners can't be seen)
+  &.shiny-busy:has(.recalculating:not(.shiny-html-output):not(.shiny-output-hidden))::after {
     display: none;
   }
-  &.shiny-busy:has(.recalculating.shiny-table-output)::after {
+  &.shiny-busy:has(.recalculating.shiny-table-output:not(.shiny-output-hidden))::after {
     display: none;
   }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {

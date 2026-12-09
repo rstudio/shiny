@@ -140,6 +140,38 @@ test_that("a websocket message whose method isn't a single string is rejected (#
   expect_equal(server_runs, 1)
 })
 
+test_that("the first round always ends with a flush message", {
+  servers <- list(
+    no_observers = function(input, output) {},
+    no_output_values = function(input, output) {
+      observeEvent(input$go, output$x <- renderText("x"))
+    }
+  )
+  withr::defer({
+    for (token in appsByToken$keys()) appsByToken$remove(token)
+  })
+
+  for (name in names(servers)) {
+    sent <- list()
+    on_message <- NULL
+    handlers <- createAppHandlers(NULL, function() servers[[name]])
+    handlers$ws(list(
+      request = list(),
+      send = function(json) sent[[length(sent) + 1]] <<- jsonlite::fromJSON(json),
+      close = function() invisible(NULL),
+      onMessage = function(f) on_message <<- f,
+      onClose = function(f) invisible(NULL)
+    ))
+
+    on_message(FALSE, '{"method":"init","data":{}}')
+    flushReact()
+    flushPendingSessions()
+
+    is_flush <- vapply(sent, function(m) "values" %in% names(m), logical(1))
+    expect_true(any(is_flush), label = name)
+  }
+})
+
 test_that("decodeMessage() gives no blobs for a binary frame with only JSON (#4439)", {
   frame <- function(...) {
     parts <- lapply(list(...), charToRaw)

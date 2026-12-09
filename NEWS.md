@@ -6,6 +6,10 @@
 
 ## Bug fixes
 
+* Outputs no longer stay faded out (or, with busy indicators on, show a spinner forever) when the server isn't computing them, such as a plot drawn by ggvis (#4116), an output whose `render*()` is assigned later inside `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs also show as recalculating again while they re-render after a reconnect. (#4503)
+
+* With busy indicators on, an output in a hidden tab or panel no longer keeps the page-level busy bar from appearing. Previously, if such an output hadn't rendered yet or was waiting to re-render, a slow action could show no busy indicator at all. (#4503)
+
 * `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
 
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)

@@ -60,7 +60,8 @@
 </ul></div>
 <div class="section level3">
 <h3 id="improvements-development-version">Improvements<a class="anchor" aria-label="anchor" href="#improvements-development-version"></a></h3>
-<ul><li>On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Another logged-in user who gets hold of one of these links (for example, a copied download URL) can no longer use it (<a href="https://github.com/rstudio/shiny/issues/3748" class="external-link">#3748</a>, <a href="https://github.com/rstudio/shiny/issues/3766" class="external-link">#3766</a>).</li>
+<ul><li><p>On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Another logged-in user who gets hold of one of these links (for example, a copied download URL) can no longer use it (<a href="https://github.com/rstudio/shiny/issues/3748" class="external-link">#3748</a>, <a href="https://github.com/rstudio/shiny/issues/3766" class="external-link">#3766</a>).</p></li>
+<li><p>File input values (<code>input$&lt;id&gt;$datapath</code>) now only accept paths to files the session itself wrote, such as uploads and files restored from a bookmark. If a custom input sends a value with an element whose name starts with <code>datapath</code>, rename that element (GHSA-23cq-h92g-4c47).</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>

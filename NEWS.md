@@ -27,6 +27,11 @@
   one of these links (for example, a copied download URL) can no longer use it
   (#3748, #3766).
 
+* File input values (`input$<id>$datapath`) now only accept paths to files
+  the session itself wrote, such as uploads and files restored from a
+  bookmark. If a custom input sends a value with an element whose name starts
+  with `datapath`, rename that element (GHSA-23cq-h92g-4c47).
+
 ## Bug fixes
 
 * Outputs no longer stay faded out (or, with busy indicators on, show a

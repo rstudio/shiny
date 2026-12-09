@@ -603,6 +603,31 @@ ShinySession <- R6Class(
            gsub('(?m)base64,[a-zA-Z0-9+/=]+','[base64 data]',json,perl=TRUE))
       private$websocket$send(json)
     },
+    # A file input's `datapath` is only set by the server (`@uploadEnd`, or the
+    # "shiny.file" input handler on bookmark restore, which records the files it
+    # copies). A client value naming any other path could point app code at any
+    # server file. This runs after input handlers, so a value can't slip past it
+    # under a type whose handler passes values through unchanged.
+    checkFileDatapaths = function(data) {
+      for (name in names(data)) {
+        val <- data[[name]]
+        # e.g. a "shiny.symbol" value; clients only send lists and vectors
+        if (!is.list(val) && !is.atomic(val)) next
+        # A named list (e.g. a data frame) or a named vector (a list of lists,
+        # flattened by `applyInputHandler()`) with any `datapath` element
+        # (or `datapath_`, etc., which `$` partially matches)
+        paths <- unlist(val[grepl("^datapath", names(val))], use.names = FALSE)
+        paths <- paths[!is.na(paths)]
+        if (!all(private$fileUploadContext$owns(paths))) {
+          stop(
+            "Input '", name, "' sent a `datapath` that this session didn't ",
+            "write. A value with a `datapath` element is treated as uploaded ",
+            "file info, so its paths must come from the server. If this is a ",
+            "custom input, rename its `datapath` element."
+          )
+        }
+      }
+    },
     sendMessage = function(...) {
       # This function is a wrapper for $write
       msg <- list(...)
@@ -2295,10 +2320,16 @@ ShinySession <- R6Class(
       fileData <- private$fileUploadContext$getUploadOperation(jobId)$finish()
       private$.input$set(inputId, fileData)
 
-      setSerializer(inputId, serializerFileInput)
+      owns <- private$fileUploadContext$owns
+      setSerializer(inputId, function(value, stateDir = NULL) {
+        serializerFileInput(value, stateDir, owns = owns)
+      })
       snapshotPreprocessInput(inputId, snapshotPreprocessorFileInput)
 
       invisible()
+    },
+    `@fileUploadContext` = function() {
+      private$fileUploadContext
     },
     # Provides a mechanism for handling direct HTTP requests that are posted
     # to the session (rather than going through the websocket)
@@ -2512,6 +2543,7 @@ ShinySession <- R6Class(
     # for Shiny v1.1 (see the call site for more details).
     manageInputs = function(data, now = FALSE) {
       force(data)
+      private$checkFileDatapaths(data)
       doManageInputs <- function() {
         private$inputReceivedCallbacks$invoke(data)
 

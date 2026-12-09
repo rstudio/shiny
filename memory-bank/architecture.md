@@ -94,6 +94,17 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   - A `method` that is not a single string is rejected with an error (logged
     by `withLogErrors()`) before the `switch()`, which would otherwise pick a
     branch by position for a number (`1` reruns `init`).
+- **Trusting `datapath`:** app code opens `input$<id>$datapath`, so a
+  `datapath` must only ever be a path the server wrote. Uploads set the input
+  in `@uploadEnd`, not through `manageInputs()`. But any client can send any
+  JSON for any input id, so `FileUploadContext` records every file the session
+  writes (uploads in `fileBegin()`, and copies made by the `shiny.file`
+  handler on bookmark restore). `owns()` is an exact string match; don't call
+  `normalizePath()` on a client path, since on Windows a UNC path connects to
+  that host. Before setting anything, `manageInputs()` (`checkFileDatapaths()`)
+  rejects a value whose top-level `datapath` elements aren't all owned. It
+  runs after input handlers, since `shiny.password` passes values through
+  unchanged. `serializerFileInput()` also only copies owned files.
 - **Inputs are cycle-gated:** `manageInputs()` goes through
   `cycleStartAction()`. It applies immediately only when `busyCount == 0`.
   Otherwise `decrementBusyCount()` reaching 0 schedules `startCycle()` through

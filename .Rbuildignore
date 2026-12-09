@@ -41,4 +41,5 @@
 ^LICENSE\.md$
 ^docs$
 ^\.context$
+^\.playwright-mcp$
 ^\.npmrc$

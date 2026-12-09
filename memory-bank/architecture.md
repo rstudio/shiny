@@ -81,6 +81,17 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   `sessionHandler`, the app handler, `www/`, resource paths and reactlog) and
   `ws`. Each websocket gets a `ShinySession$new(ws)`, which is registered in
   `appsByToken`. `ws$onClose` calls `shinysession$wsClosed()`.
+- **WebSocket Origin check:** `HandlerManager$createHttpuvApp()`
+  (`R/middleware.R`) runs `wsHandshakeOriginAction()`
+  (`R/websocket-origin.R`) on every upgrade request: in `onHeaders` (403) and
+  again in `onWSOpen` (close), because httpuv completes the upgrade even
+  after `onHeaders` has responded. A handshake is rejected when its `Origin`
+  matches none of `Host`, the first `X-Forwarded-Host` entry,
+  `RS_SERVER_URL`, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.
+  `SHINY_WEBSOCKET_CHECK_ORIGIN` (`enforce`, the default; `warn`; `off`) sets
+  the mode. A handshake with no `Origin` is always allowed, and Posit Connect
+  depends on that: its SockJS proxy dials the app without one. py-shiny
+  reads the same environment variables, so change the two together.
 - **Client to server:** `decodeMessage()` parses JSON. A binary frame starts
   with the `0x01020202` signature, followed by length-prefixed parts: JSON
   first, then blobs. `applyInputHandlers()` turns `"id:type"` names into

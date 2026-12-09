@@ -2,6 +2,21 @@
 
 ## Changes
 
+* Shiny apps now reject WebSocket connections opened by web pages on other
+  sites, which could previously connect to an app with the visitor's cookies
+  and network access (Cross-Site WebSocket Hijacking). A connection is
+  refused with HTTP 403 when its `Origin` header does not match the host the
+  request was sent to. If an app behind a reverse proxy now loads and then
+  immediately disconnects, the proxy is rewriting the `Host` header: have it
+  forward the original host (as `Host` or `X-Forwarded-Host`), or list the
+  app's public origin in the new `SHINY_WEBSOCKET_ALLOWED_ORIGINS`
+  environment variable (comma-separated). To log such connections instead of
+  refusing them, set the `SHINY_WEBSOCKET_CHECK_ORIGIN` environment variable
+  to `"warn"`; to turn the check off, set it to `"off"`. Apps hosted on Posit
+  products (Posit Connect, Posit Workbench, Posit Cloud, and shinyapps.io)
+  are not affected. Previewing an app in Positron in a browser (outside Posit
+  Workbench) requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).
+
 * Busy indicators (`useBusyIndicators()`) are now on by default: an output
   shows a spinner while it recalculates, and a thin bar pulses at the top of
   the page while the server is busy with other work. To change how they look

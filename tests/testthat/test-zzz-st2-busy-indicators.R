@@ -25,10 +25,13 @@ test_that("an output waiting in a hidden tab doesn't hide the page pulse", {
   # recalculating the whole time.
   app$run_js("document.querySelector('a[data-value=\"b\"]').click()")
   app$wait_for_js("Shiny.shinyapp.$inputValues['.clientdata_output_txt_hidden'] === true")
-  app$set_inputs(n = 2)
-  expect_true(app$get_js(
+  # Don't let set_inputs() wait: in test mode the server acks each input
+  # message, and the ack for the hidden flag above can arrive after
+  # set_inputs() starts waiting, so it would return before `n` is processed.
+  app$set_inputs(n = 2, wait_ = FALSE)
+  app$wait_for_js(
     "document.getElementById('txt').classList.contains('recalculating')"
-  ))
+  )
 
   app$run_js("document.getElementById('slow').click()")
   app$wait_for_js("document.documentElement.classList.contains('shiny-busy')")

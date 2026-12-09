@@ -22,6 +22,8 @@
 
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)
 
+* The documentation for `session$sendBinaryMessage()` now says to register the client handler with `Shiny.addCustomMessageHandler()`, which receives an `ArrayBuffer`. It previously named `Shiny.addBinaryMessageHandler()`, which doesn't exist. (thanks @hq9000, #3744)
+
 * Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
  
 * The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).

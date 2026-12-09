@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## Changes
+
+* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner's type, color, or how long it waits before appearing), use `busyIndicatorOptions()`. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own loading indicators (for example, with waiter or shinybusy) may want to do this to avoid showing two. Apps that serve their own `www/index.html` aren't affected; see `?useBusyIndicators` to turn indicators on there. (#4109, #4506)
+
 ## New features
 
 * `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341, #4501)

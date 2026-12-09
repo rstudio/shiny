@@ -76,3 +76,26 @@ test_that("unminified datepicker also loads its locales (#4439)", {
     system_file("www/shared/datepicker", scripts, package = "shiny")
   )))
 })
+
+test_that("dateInput() and dateRangeInput() pass minviewmode/maxviewmode to the datepicker (#1365)", {
+  attribs <- dateInput("d", "d", minviewmode = "months", maxviewmode = "decades")$children[[2]]$attribs
+  expect_identical(attribs[["data-date-min-view-mode"]], "months")
+  expect_identical(attribs[["data-date-max-view-mode"]], "decades")
+
+  range_inputs <- tagQuery(dateRangeInput("r", "r", minviewmode = "years"))$find("input")$selectedTags()
+  expect_length(range_inputs, 2)
+  for (input in range_inputs) {
+    expect_identical(input$attribs[["data-date-min-view-mode"]], "years")
+    expect_identical(input$attribs[["data-date-max-view-mode"]], "centuries")
+  }
+
+  expect_error(dateInput("d", "d", minviewmode = "month"))
+  expect_error(dateRangeInput("r", "r", maxviewmode = "year"))
+})
+
+test_that("minviewmode/maxviewmode don't shift existing positional arguments", {
+  for (f in list(dateInput, dateRangeInput)) {
+    args <- names(formals(f))
+    expect_identical(utils::tail(args, 2), c("minviewmode", "maxviewmode"))
+  }
+})

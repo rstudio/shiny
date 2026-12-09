@@ -48,6 +48,13 @@
 #' @param daysofweekdisabled Days of the week that should be disabled. Should be
 #'   a integer vector with values from 0 (Sunday) to 6 (Saturday).
 #'
+#' @param minviewmode The minimum resolution available when selecting dates.
+#'   Can be "days" (the default), "months", "years", "decades", or "centuries".
+#'   This can restrict date selection to a month, a year, a decade, or a century.
+#'   The selected date will correspond to the first day of the selected period.
+#' @param maxviewmode The maximum resolution available when selecting dates.
+#'   Can be "days", "months", "years", "decades", or "centuries" (the default).
+#'   This can restrict the ability to zoom out for quicker navigation.
 #' @family input elements
 #' @seealso [dateRangeInput()], [updateDateInput()]
 #'
@@ -81,7 +88,10 @@
 #'
 #'   # Disable specific dates.
 #'   dateInput("date8", "Date:", value = "2012-02-29",
-#'             datesdisabled = c("2012-03-01", "2012-03-02"))
+#'             datesdisabled = c("2012-03-01", "2012-03-02")),
+#'
+#'   # Restrict user to selecting a month
+#'   dateInput("date9", "Date:", minviewmode = "months")
 #' )
 #'
 #' shinyApp(ui, server = function(input, output) { })
@@ -94,12 +104,18 @@
 dateInput <- function(inputId, label, value = NULL, min = NULL, max = NULL,
   format = "yyyy-mm-dd", startview = "month", weekstart = 0,
   language = "en", width = NULL, autoclose = TRUE,
-  datesdisabled = NULL, daysofweekdisabled = NULL) {
+  datesdisabled = NULL, daysofweekdisabled = NULL,
+  minviewmode = "days", maxviewmode = "centuries") {
 
   value <- dateYMD(value, "value")
   min <- dateYMD(min, "min")
   max <- dateYMD(max, "max")
   datesdisabled <- dateYMD(datesdisabled, "datesdisabled")
+
+  # datepicker provides aliases that might cause confusion (e.g. "month" => "days")
+  viewmode_choices <- c("days", "months", "years", "decades", "centuries")
+  minviewmode <- rlang::arg_match(minviewmode, viewmode_choices)
+  maxviewmode <- rlang::arg_match(maxviewmode, viewmode_choices)
 
   value <- restoreInput(id = inputId, default = value)
 
@@ -118,6 +134,8 @@ dateInput <- function(inputId, label, value = NULL, min = NULL, max = NULL,
                `data-date-week-start` = weekstart,
                `data-date-format` = format,
                `data-date-start-view` = startview,
+               `data-date-min-view-mode` = minviewmode,
+               `data-date-max-view-mode` = maxviewmode,
                `data-min-date` = min,
                `data-max-date` = max,
                `data-initial-date` = value,

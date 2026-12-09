@@ -17,7 +17,9 @@ dateRangeInput(
   language = "en",
   separator = " to ",
   width = NULL,
-  autoclose = TRUE
+  autoclose = TRUE,
+  minviewmode = "days",
+  maxviewmode = "centuries"
 )
 }
 \arguments{
@@ -64,6 +66,15 @@ see \code{\link[=validateCssUnit]{validateCssUnit()}}.}
 
 \item{autoclose}{Whether or not to close the datepicker immediately when a
 date is selected.}
+
+\item{minviewmode}{The minimum resolution available when selecting dates.
+Can be "days" (the default), "months", "years", "decades", or "centuries".
+This can restrict date selection to a month, a year, a decade, or a century.
+The selected date will correspond to the first day of the selected period.}
+
+\item{maxviewmode}{The maximum resolution available when selecting dates.
+Can be "days", "months", "years", "decades", or "centuries" (the default).
+This can restrict the ability to zoom out for quicker navigation.}
 }
 \description{
 Creates a pair of text inputs which, when clicked on, bring up calendars that
@@ -125,7 +136,10 @@ ui <- fluidPage(
 
   # Start with decade view instead of default month view
   dateRangeInput("daterange6", "Date range:",
-                 startview = "decade")
+                 startview = "decade"),
+
+  # Restrict user to selecting a month
+  dateRangeInput("daterange7", "Date range:", minviewmode = "months")
 )
 
 shinyApp(ui, server = function(input, output) { })

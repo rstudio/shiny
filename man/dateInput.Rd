@@ -17,7 +17,9 @@ dateInput(
   width = NULL,
   autoclose = TRUE,
   datesdisabled = NULL,
-  daysofweekdisabled = NULL
+  daysofweekdisabled = NULL,
+  minviewmode = "days",
+  maxviewmode = "centuries"
 )
 }
 \arguments{
@@ -64,6 +66,15 @@ or a string in \code{yyyy-mm-dd} format.}
 
 \item{daysofweekdisabled}{Days of the week that should be disabled. Should be
 a integer vector with values from 0 (Sunday) to 6 (Saturday).}
+
+\item{minviewmode}{The minimum resolution available when selecting dates.
+Can be "days" (the default), "months", "years", "decades", or "centuries".
+This can restrict date selection to a month, a year, a decade, or a century.
+The selected date will correspond to the first day of the selected period.}
+
+\item{maxviewmode}{The maximum resolution available when selecting dates.
+Can be "days", "months", "years", "decades", or "centuries" (the default).
+This can restrict the ability to zoom out for quicker navigation.}
 }
 \description{
 Creates a text input which, when clicked on, brings up a calendar that
@@ -121,7 +132,10 @@ ui <- fluidPage(
 
   # Disable specific dates.
   dateInput("date8", "Date:", value = "2012-02-29",
-            datesdisabled = c("2012-03-01", "2012-03-02"))
+            datesdisabled = c("2012-03-01", "2012-03-02")),
+
+  # Restrict user to selecting a month
+  dateInput("date9", "Date:", minviewmode = "months")
 )
 
 shinyApp(ui, server = function(input, output) { })

@@ -22,6 +22,8 @@
 
 * On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)
 
+* `dateInput()` and `dateRangeInput()` gain `minviewmode` and `maxviewmode` arguments. For example, `minviewmode = "months"` lets users pick a month instead of a day; the input value is then the first day of that month. (thanks @davidchall, #1365, #2753)
+
 * Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
  
 * The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).

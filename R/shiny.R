@@ -60,6 +60,20 @@ safeFromJSON <- function(txt, ...) {
   jsonlite::fromJSON(txt, ...)
 }
 
+# Hosting proxies (e.g. Posit Connect) send JSON like
+# `{"user": "alice", "groups": ["admins"]}`.
+parseShinyServerCredentials <- function(req) {
+  header <- req$HTTP_SHINY_SERVER_CREDENTIALS
+  if (is.null(header)) {
+    return(NULL)
+  }
+  creds <- tryCatch(safeFromJSON(header), error = function(e) NULL)
+  if (!is.list(creds)) {
+    return(NULL)
+  }
+  creds
+}
+
 # Call the workerId func with no args to get the worker id, and with an arg to
 # set it.
 #
@@ -523,6 +537,8 @@ ShinySession <- R6Class(
     # There are some private items with a leading "."; except for the dot, these
     # items share a name with a public item.
     websocket = 'ANY',
+    # Unlike `session$user`, apps can't reassign this.
+    proxyUser = NULL,
     invalidatedOutputValues = 'Map',
     invalidatedOutputErrors = 'Map',
     inputMessageQueue = 'fastqueue',     # A list of inputMessages to send when flushed
@@ -636,6 +652,17 @@ ShinySession <- R6Class(
 
       # Clear file upload directories, if present
       self$onSessionEnded(private$fileUploadContext$rmUploadDirs)
+    },
+
+    requestFromSessionUser = function(req) {
+      if (is.null(private$proxyUser)) {
+        return(TRUE)
+      }
+      # Shiny Server Pro only sends credentials with the websocket.
+      if (is.null(req$HTTP_SHINY_SERVER_CREDENTIALS)) {
+        return(TRUE)
+      }
+      identical(parseShinyServerCredentials(req)$user, private$proxyUser)
     },
 
     # Modules (scopes) call this to register a function that returns a vector
@@ -1020,13 +1047,10 @@ ShinySession <- R6Class(
 
       private$registerSessionEndCallbacks()
 
-      if (!is.null(websocket$request$HTTP_SHINY_SERVER_CREDENTIALS)) {
-        try({
-          creds <- safeFromJSON(websocket$request$HTTP_SHINY_SERVER_CREDENTIALS)
-          self$user <- creds$user
-          self$groups <- creds$groups
-        }, silent=FALSE)
-      }
+      creds <- parseShinyServerCredentials(websocket$request)
+      self$user <- creds$user
+      self$groups <- creds$groups
+      private$proxyUser <- creds$user
 
       # session$request should throw an error if httpuv doesn't have
       # websocket$request, but don't throw it until a caller actually
@@ -2279,6 +2303,11 @@ ShinySession <- R6Class(
     # Provides a mechanism for handling direct HTTP requests that are posted
     # to the session (rather than going through the websocket)
     handleRequest = function(req) {
+      # NULL (a 404) so a refusal looks like an unknown session token.
+      if (!private$requestFromSessionUser(req)) {
+        return(NULL)
+      }
+
       # TODO: Turn off caching for the response
       subpath <- req$PATH_INFO
 

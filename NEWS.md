@@ -8,6 +8,10 @@
 
 * `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341, #4501)
 
+## Improvements
+
+* On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Before, another logged-in user who got hold of one of these links (for example, a copied download URL) could use it while the original user's session was open. (#3748, #3766)
+
 ## Bug fixes
 
 * Outputs no longer stay faded out (or, with busy indicators on, show a spinner forever) when the server isn't computing them, such as a plot drawn by ggvis (#4116), an output whose `render*()` is assigned later inside `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs also show as recalculating again while they re-render after a reconnect. (#4503)

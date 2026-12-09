@@ -2,39 +2,83 @@
 
 ## Changes
 
-* Busy indicators are now on by default: an output shows a spinner while it recalculates, and a thin bar pulses at the top of the page while the server is busy with other work. To change how they look (for example, the spinner's type, color, or how long it waits before appearing), use `busyIndicatorOptions()`. To turn them off, put `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's UI (or set just one of the two to `FALSE`). Apps that already show their own page-level busy indicator (for example, with `shinybusy::add_busy_bar()`) may want to do this to avoid showing two. Apps that serve their own `www/index.html` aren't affected; see `?useBusyIndicators` to turn indicators on there. (#4109, #4506)
+* Busy indicators (`useBusyIndicators()`) are now on by default: an output
+  shows a spinner while it recalculates, and a thin bar pulses at the top of
+  the page while the server is busy with other work. To change how they look
+  (for example, the spinner's type, color, or how long it waits before
+  appearing), use `busyIndicatorOptions()`. To turn them off, put
+  `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's
+  UI (or set just one of the two to `FALSE`). Apps that already show their own
+  page-level busy indicator (for example, with `shinybusy::add_busy_bar()`)
+  may want to do this to avoid showing two. Apps that serve their own
+  `www/index.html` aren't affected; see `?useBusyIndicators` to turn
+  indicators on there (#4109, #4506).
 
 ## New features
 
-* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument, matching the existing `textInput()`/`updateTextInput()` behavior. (thanks @kaasasolut, #2341, #4501)
+* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument,
+  like `textInput()` and `updateTextInput()` (@kaasasolut, #2341, #4501).
 
 ## Improvements
 
-* On Posit Connect and shinyapps.io, download links, file uploads, and server-side data for tables and selectize inputs now only work for the logged-in user who owns the session. Before, another logged-in user who got hold of one of these links (for example, a copied download URL) could use it while the original user's session was open. (#3748, #3766)
+* On Posit Connect and shinyapps.io, download links, file uploads, and
+  server-side data for tables and selectize inputs now only work for the
+  logged-in user who owns the session. Another logged-in user who gets hold of
+  one of these links (for example, a copied download URL) can no longer use it
+  (#3748, #3766).
 
 ## Bug fixes
 
-* Outputs no longer stay faded out (or, with busy indicators on, show a spinner forever) when the server isn't computing them, such as a plot drawn by ggvis (#4116), an output whose `render*()` is assigned later inside `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs also show as recalculating again while they re-render after a reconnect. (#4503)
+* Outputs no longer stay faded out (or, with busy indicators on, show a
+  spinner forever) when the server isn't computing them, such as a plot drawn
+  by ggvis (#4116), an output whose `render*()` is assigned later inside
+  `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs
+  also show as recalculating while they re-render after a reconnect (#4503).
 
-* With busy indicators on, an output in a hidden tab or panel no longer keeps the page-level busy bar from appearing. Previously, if such an output hadn't rendered yet or was waiting to re-render, a slow action could show no busy indicator at all. (#4503)
+* With busy indicators on, an output in a hidden tab or panel that hasn't
+  rendered yet, or is waiting to re-render, no longer keeps the page-level
+  busy bar from appearing during a slow action (#4503).
 
-* An empty `uiOutput()`/`htmlOutput()` (for example, on first render, or after a previous render returned `NULL`) now shows the busy spinner while it's calculating, instead of silently appearing blank. A populated `uiOutput()` is unaffected: it still fades in place, with no spinner. (#4283, #4505)
+* Busy indicators no longer double up with other packages' loading spinners.
+  Shiny's spinner is now hidden on outputs wrapped in
+  `shinycustomloader::withLoader()`, set up with
+  `shinybusy::add_loading_state()`, or covered by a waiter (for example,
+  `waiter::autoWaiter()`), as it already was inside
+  `shinycssloaders::withSpinner()`. The page-level busy bar is also hidden
+  while any of these show a spinner on a `uiOutput()`, or while
+  `shinycssloaders::showPageSpinner()` is showing (#4508).
 
-* Busy indicators no longer double up with the loading spinners of other popular packages. Shiny's spinner is now hidden on outputs wrapped in `shinycustomloader::withLoader()`, set up with `shinybusy::add_loading_state()`, or covered by a waiter (for example, `waiter::autoWaiter()`), as it already was inside `shinycssloaders::withSpinner()`. The page-level busy bar is also hidden while any of these show a spinner on a `uiOutput()`, or while `shinycssloaders::showPageSpinner()` is showing. (#4508)
+* The client error console now stays above fixed dashboard headers, so its
+  title and controls remain visible (#4497).
 
-* `downloadButton()` and `downloadLink()` work again inside widgets that stop click propagation and replay Shiny's click handlers themselves, such as `shinyWidgets::dropdownButton()`. Since shiny 1.14.0, clicking a download button inside a `dropdownButton()` did nothing. (thanks @vedhav, #4474, #4475)
+* `downloadButton()` and `downloadLink()` work again inside widgets that stop
+  click propagation, such as `shinyWidgets::dropdownButton()`. Since shiny
+  1.14.0, clicking them there did nothing (@vedhav, #4474, #4475).
 
-* On Windows with R 4.5.0 or later, Shiny no longer emits warnings when it checks a file's size or modification time, for example when serving static files or in `reactiveFileReader()`. R 4.5.0's `file.info()` started looking up each file's owner on Windows, which can fail; Shiny no longer asks for that information. (thanks @klin333, #4346)
+* `fileInput(multiple = TRUE)`'s progress bar no longer jumps back to 0% each
+  time the next file starts uploading (#4493).
 
-* Apps started with `runApp()` no longer use noticeable CPU while idle. This happened when the app, or a package it uses, had scheduled code to run in the future with `later::later()`, such as a periodic check or a polling loop. (#4498)
- 
-* The client error console stays above fixed dashboard headers, so its title and controls remain visible (#4497).
+* `reactiveFileReader()`, static file serving, and other places where Shiny
+  checks a file's size or modification time no longer emit warnings on
+  Windows with R 4.5.0 or later, where `file.info()` can fail to look up a
+  file's owner (@klin333, #4346).
 
-* When uploading several files at once with `fileInput(multiple = TRUE)`, the progress bar no longer jumps back to 0% each time the next file starts. (#4493).
+* `runApp()` no longer uses noticeable CPU while idle when the app, or a
+  package it uses, has scheduled code to run later with `later::later()`,
+  such as a periodic check or a polling loop (#4498).
 
-* `updateSelectizeInput(server = TRUE)` now selects the bookmarked value, if it is one of the `choices`, when a bookmark is restored and `selected` is `NULL`. Before, it selected the first choice, so a selectize input that gets its choices from the server lost its saved selection. (#4495)
+* `uiOutput()` and `htmlOutput()` now show the busy spinner while they
+  calculate when they're empty (for example, on first render, or after a
+  previous render returned `NULL`), instead of appearing blank. A populated
+  `uiOutput()` still fades in place, with no spinner (#4283, #4505).
 
-* With `useBusyIndicators()`, a compact output (for example, a one-line `textOutput()`) no longer briefly grows to the spinner's size and back on every quick recalculation. The output reserved that extra space as soon as recalculation started, even though the spinner itself only fades in after `busyIndicatorOptions(spinner_delay)` (1 second by default); the extra space now only appears once the spinner does. (#4215, #4504)
+* `updateSelectizeInput(server = TRUE)` now restores a bookmarked selection
+  when `selected` is `NULL` and the bookmarked value is one of the `choices`,
+  instead of selecting the first choice (#4495).
+
+* `useBusyIndicators()` no longer makes a compact output (for example, a
+  one-line `textOutput()`) briefly grow to the spinner's size and back on
+  every quick recalculation (#4215, #4504).
 
 # shiny 1.15.0
 

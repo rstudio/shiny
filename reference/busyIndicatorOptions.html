@@ -117,13 +117,15 @@ color. Defaults to the app's "primary" color if Bootstrap is on the page.</p></d
 
 
 <dt id="arg-spinner-size">spinner_size<a class="anchor" aria-label="anchor" href="#arg-spinner-size"></a></dt>
-<dd><p>The size of the spinner. This can be any valid CSS size.</p></dd>
+<dd><p>The size of the spinner. This can be any valid CSS size.
+Defaults to <code>"32px"</code>.</p></dd>
 
 
 <dt id="arg-spinner-delay">spinner_delay<a class="anchor" aria-label="anchor" href="#arg-spinner-delay"></a></dt>
 <dd><p>The amount of time to wait before showing the spinner.
 This can be any valid CSS time and can be useful for not showing the spinner
-if the computation finishes quickly.</p></dd>
+if the computation finishes quickly. Defaults to <code>"1s"</code>, so a calculation
+that finishes in under a second shows no spinner.</p></dd>
 
 
 <dt id="arg-spinner-selector">spinner_selector<a class="anchor" aria-label="anchor" href="#arg-spinner-selector"></a></dt>
@@ -134,13 +136,13 @@ spinner customization to the parent element of the spinner.</p></dd>
 
 <dt id="arg-fade-opacity">fade_opacity<a class="anchor" aria-label="anchor" href="#arg-fade-opacity"></a></dt>
 <dd><p>The opacity (a number between 0 and 1) for recalculating
-output. Set to 1 to "disable" the fade.</p></dd>
+output. Defaults to 0.3. Set to 1 to "disable" the fade.</p></dd>
 
 
 <dt id="arg-fade-selector">fade_selector<a class="anchor" aria-label="anchor" href="#arg-fade-selector"></a></dt>
 <dd><p>A character string containing a CSS selector for
-scoping the spinner customization. The default (<code>NULL</code>) will apply the
-spinner customization to the parent element of the spinner.</p></dd>
+scoping the fade customization. The default (<code>NULL</code>) will apply the
+fade customization to the parent element.</p></dd>
 
 
 <dt id="arg-pulse-background">pulse_background<a class="anchor" aria-label="anchor" href="#arg-pulse-background"></a></dt>
@@ -152,12 +154,12 @@ of the theme's indigo, purple, and pink colors.</p></dd>
 
 <dt id="arg-pulse-height">pulse_height<a class="anchor" aria-label="anchor" href="#arg-pulse-height"></a></dt>
 <dd><p>The height of the pulsing banner. This can be any valid
-CSS size.</p></dd>
+CSS size. Defaults to <code>"3px"</code>.</p></dd>
 
 
 <dt id="arg-pulse-speed">pulse_speed<a class="anchor" aria-label="anchor" href="#arg-pulse-speed"></a></dt>
 <dd><p>The speed of the pulsing banner. This can be any valid CSS
-time.</p></dd>
+time. Defaults to <code>"1.2s"</code>.</p></dd>
 
 </dl></div>
     <div id="see-also">
@@ -193,7 +195,6 @@ time.</p></dd>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">ui</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rstudio.github.io/bslib/reference/page_fillable.html" class="external-link">page_fillable</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  <span class="fu"><a href="useBusyIndicators.html">useBusyIndicators</a></span><span class="op">(</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rstudio.github.io/bslib/reference/input_task_button.html" class="external-link">input_task_button</a></span><span class="op">(</span><span class="st">"simulate"</span>, <span class="st">"Simulate"</span>, icon <span class="op">=</span> <span class="fu"><a href="icon.html">icon</a></span><span class="op">(</span><span class="st">"refresh"</span><span class="op">)</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rstudio.github.io/bslib/reference/layout_columns.html" class="external-link">layout_columns</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>    <span class="fu">card_ui</span><span class="op">(</span><span class="st">"ring"</span><span class="op">)</span>,</span></span>

@@ -103,7 +103,7 @@
 * With `enableBookmarking("server")`, restoring a bookmark no longer gives two
   `fileInput()`s the same file when their uploads share a file type, such as
   one `.RData` each. Previously the last input's file replaced the others'
-  (#1921).
+  (#1921, #4513).
 
 # shiny 1.15.0
 

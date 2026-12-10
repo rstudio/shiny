@@ -100,6 +100,10 @@
   one-line `textOutput()`) briefly grow to the spinner's size and back on
   every quick recalculation (#4215, #4504).
 
+* Fixed #2984: `renderCachedPlot()`'s help no longer claims that `...` can be
+  used to set the width and height. The plot size is determined by
+  `sizePolicy` instead.
+
 # shiny 1.15.0
 
 ## New features

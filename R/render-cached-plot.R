@@ -59,6 +59,12 @@
 #'   possible pixel dimension. See [sizeGrowthRatio()] for more
 #'   information on the default sizing policy.
 #' @param res The resolution of the PNG, in pixels per inch.
+#' @param ... Arguments passed through to [renderPlot()] (and from there to
+#'   the graphics device). They can be used to set options such as the
+#'   background color, but **not** the width or height: the plot size is
+#'   determined by `sizePolicy`, so passing `width` or `height` here will
+#'   cause an error. To reproduce [renderPlot()] behavior with a fixed size,
+#'   set `sizePolicy = sizeGrowthRatio(width = 400, height = 400, growthRate = 1)`.
 #' @param width,height not used. They are specified via the argument
 #'   `sizePolicy`.
 #'

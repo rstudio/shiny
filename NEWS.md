@@ -100,6 +100,11 @@
   one-line `textOutput()`) briefly grow to the spinner's size and back on
   every quick recalculation (#4215, #4504).
 
+* With `enableBookmarking("server")`, restoring a bookmark no longer gives two
+  `fileInput()`s the same file when their uploads share a file type, such as
+  one `.RData` each. Previously the last input's file replaced the others'
+  (#1921).
+
 # shiny 1.15.0
 
 ## New features

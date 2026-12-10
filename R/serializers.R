@@ -36,11 +36,33 @@ serializerFileInput <- function(value, stateDir = NULL, owns) {
 
   # value is a data frame. When persisting files, we need to copy the file to
   # the persistent dir and then strip the original path before saving.
-  newpaths <- file.path(stateDir, basename(value$datapath))
-  file.copy(value$datapath, newpaths, overwrite = TRUE)
-  value$datapath <- basename(newpaths)
+  value$datapath <- vapply(
+    value$datapath,
+    function(datapath) {
+      newpath <- unusedFilePath(stateDir, basename(datapath))
+      file.copy(datapath, newpath)
+      basename(newpath)
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
 
   value
+}
+
+# Upload jobs name their files by position (`0.csv`, `1.csv`, ...), so another
+# input saved in this bookmark may already use the name. Add `_1`, `_2`, ... to
+# the name until it's free.
+unusedFilePath <- function(dir, name) {
+  path <- file.path(dir, name)
+  ext <- maybeGetExtension(name)
+  stem <- substr(name, 1, nchar(name) - nchar(ext))
+  n <- 1
+  while (file.exists(path)) {
+    path <- file.path(dir, paste0(stem, "_", n, ext))
+    n <- n + 1
+  }
+  path
 }
 
 

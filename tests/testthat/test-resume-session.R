@@ -769,3 +769,21 @@ test_that("the action-button detector stays quiet outside devmode", {
   app <- function(input, output, session) observe({ req(input$go); NULL }, label = "send on go")
   expect_null(action_observer_hits(app, list(`go:shiny.action` = 1L), devmode = FALSE))
 })
+
+test_that("a `resume` rejects a file value whose datapath the session didn't write, as `update` does", {
+  local_snapshot_store_dir()
+  secret <- withr::local_tempfile(lines = "server file")
+  forged <- list(datapath = secret, name = "x.csv", size = 1, type = "text/csv")
+  read <- NULL
+  server <- function(input, output, session) observe(read <<- input$f$datapath)
+  expect_rejected <- function(data) {
+    expect_error(res <- resume_real(server, data), "didn't write")
+    expect_null(read)
+  }
+  # Resume on, with a valid record, with no record (inputs only), and off.
+  token <- closed_counter_session()
+  expect_rejected(resume_data(token, list(f = forged)))
+  expect_rejected(list(inputs = list(f = forged)))
+  withr::local_envvar(SHINY_RESUME = "FALSE")
+  expect_rejected(list(inputs = list(f = forged)))
+})

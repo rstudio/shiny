@@ -1626,6 +1626,13 @@ ShinySession <- R6Class(
         set$inputs[restores] <- list(NULL)
         set
       }
+      # The browser's values go into `input`, so they get the datapath check
+      # manageInputs() gives init and update.
+      applyLiveHandlers <- function() {
+        handled <- snapshot_apply_handlers(dropBookmarkFiles(live), self)
+        private$checkFileDatapaths(handled$inputs)
+        handled
+      }
       # After the handlers, so restoreInput() sees bare names, not `n:shiny.number`.
       seedRestore <- function(dir = NULL, fileInputs = character(0)) {
         handled <- snapshot_apply_handlers(dropBookmarkFiles(current), self)$inputs
@@ -1677,8 +1684,7 @@ ShinySession <- R6Class(
       # `handled` is given when handlers already ran on the live set.
       fallThrough <- function(cause, handled = NULL) {
         if (is.null(handled)) {
-          live <- dropBookmarkFiles(live)
-          handled <- snapshot_apply_handlers(live, self)
+          handled <- applyLiveHandlers()
           seedRestore()
           notifyInputs(handled)
         }
@@ -1704,7 +1710,7 @@ ShinySession <- R6Class(
       # sees: a re-rendered fileInput() would send a server path back
       # through the handler.
       seedRestore(dir = store$filesDir(key), fileInputs = names(record$fileInputs))
-      handled <- snapshot_apply_handlers(dropBookmarkFiles(live), self)
+      handled <- applyLiveHandlers()
       notifyInputs(handled)
       record <- snapshot_restore_uploads(record, self)
       # Single use, which also settles a duplicated tab's race; the uploads

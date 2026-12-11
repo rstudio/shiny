@@ -1646,8 +1646,11 @@ Observer <- R6Class(
 #' when the [domain][domains] that owns them ends (e.g. when a Shiny
 #' session ends).
 #'
-#' @param x An expression (quoted or unquoted). Any return value will be
-#'   ignored.
+#' @param x An expression (quoted or unquoted) to evaluate for its side effects.
+#'   If the expression returns a promise or a promise-compatible object,
+#'   Shiny waits for it to settle before processing the session's next input
+#'   update. If a later input must settle the promise, set up the asynchronous
+#'   work and return `invisible(NULL)` from the observer.
 #' @inheritParams reactive
 #' @param label A label for the observer, useful for debugging.
 #' @param suspended If `TRUE`, start the observer in a suspended state. If
@@ -2525,10 +2528,9 @@ maskReactiveContext <- function(expr) {
 #'   this can be a simple reactive value like `input$click`, a call to a
 #'   reactive expression like `dataset()`, or even a complex expression
 #'   inside curly braces
-#' @param handlerExpr The expression to call whenever `eventExpr` is
-#'   invalidated. This should be a side-effect-producing action (the return
-#'   value will be ignored). It will be executed within an [isolate()]
-#'   scope.
+#' @param handlerExpr The expression to evaluate for its side effects whenever
+#'   `eventExpr` is invalidated. It runs within an [isolate()] scope. See
+#'   [observe()] for the behavior of expressions that return a promise.
 #' @param valueExpr The expression that produces the return value of the
 #'   `eventReactive`. It will be executed within an [isolate()]
 #'   scope.

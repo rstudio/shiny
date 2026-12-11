@@ -22,6 +22,19 @@ serializerDefault <- function(value, stateDir) {
 }
 
 
+# The serializer a file input gets once the session has written its files. The
+# class lets resume tell file inputs apart from other inputs, since each
+# session's serializer is a different closure.
+fileInputSerializer <- function(owns) {
+  force(owns)
+  structure(
+    function(value, stateDir = NULL) {
+      serializerFileInput(value, stateDir, owns = owns)
+    },
+    class = "shiny_file_input_serializer"
+  )
+}
+
 # `owns` is the session's `FileUploadContext$owns`; only files the session wrote
 # are copied, so a value that points elsewhere can't copy other server files.
 serializerFileInput <- function(value, stateDir = NULL, owns) {

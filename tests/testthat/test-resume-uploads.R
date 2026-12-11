@@ -44,7 +44,11 @@ test_that("restoring copies each upload out of the record's files; a missing fil
   rec <- list(fileInputs = list(a = upload_value(dir, "x", "y")))
   rec$uploads <- snapshot_upload_plan(rec$fileInputs, Inf)$keep
   rec <- snapshot_write_uploads(rec, files)
+  # The `shiny.file` handler records the copies it makes in the session's
+  # upload context, which MockShinySession doesn't provide.
   s <- MockShinySession$new()
+  uploadContext <- FileUploadContext$new()
+  s$`@fileUploadContext` <- function() uploadContext
   s$restoreContext <- local({ ctx <- RestoreContext$new(); ctx$set(active = FALSE, dir = files); ctx })
   restored <- snapshot_restore_uploads(rec, s)
   expect_identical(nrow(restored$fileInputs$a), 2L)

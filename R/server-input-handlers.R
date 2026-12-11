@@ -226,9 +226,7 @@ on_load({
     # Need to mark this input value with the correct serializer. When a file is
     # uploaded the usual way (instead of being restored), this occurs in
     # session$`@uploadEnd`.
-    setSerializer(name, function(value, stateDir = NULL) {
-      serializerFileInput(value, stateDir, owns = uploadContext$owns)
-    })
+    setSerializer(name, fileInputSerializer(uploadContext$owns))
 
     snapshotPreprocessInput(name, snapshotPreprocessorFileInput)
 

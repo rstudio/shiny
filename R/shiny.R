@@ -2600,10 +2600,7 @@ ShinySession <- R6Class(
       fileData <- private$fileUploadContext$getUploadOperation(jobId)$finish()
       private$.input$set(inputId, fileData)
 
-      owns <- private$fileUploadContext$owns
-      setSerializer(inputId, function(value, stateDir = NULL) {
-        serializerFileInput(value, stateDir, owns = owns)
-      })
+      setSerializer(inputId, fileInputSerializer(private$fileUploadContext$owns))
       snapshotPreprocessInput(inputId, snapshotPreprocessorFileInput)
 
       invisible()

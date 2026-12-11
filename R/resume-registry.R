@@ -481,7 +481,7 @@ SnapshotRegistry <- R6Class("SnapshotRegistry", cloneable = FALSE,
       impl <- .subset2(private$session$input, "impl")
       out <- list()
       for (name in impl$.nameOrder) {
-        if (!identical(impl$getMeta(name, "shiny.serializer"), serializerFileInput)) next
+        if (!inherits(impl$getMeta(name, "shiny.serializer"), "shiny_file_input_serializer")) next
         value <- impl$.values$get(name)
         if (!is.null(value)) out[[name]] <- value
       }

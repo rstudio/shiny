@@ -44,11 +44,11 @@
   <div class="col-md-9 contents">
     <div class="page-header">
       <h1 data-toc-skip>Changelog <small></small></h1>
-      <small>Source: <a href="https://github.com/rstudio/shiny/blob/rc-v1.16.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/rstudio/shiny/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="page-header" data-toc-text="1.16.0" id="shiny-1160">shiny 1.16.0<a class="anchor" aria-label="anchor" href="#shiny-1160"></a></h2>
+<h2 class="page-header" data-toc-text="1.16.0" id="shiny-1160">shiny 1.16.0<small>2026-12-10</small><a class="anchor" aria-label="anchor" href="#shiny-1160"></a></h2>
 <div class="section level3">
 <h3 id="changes-1-16-0">Changes<a class="anchor" aria-label="anchor" href="#changes-1-16-0"></a></h3>
 <ul><li><p>Shiny apps now reject WebSocket connections opened by web pages on other sites, which could previously connect to an app with the visitor’s cookies and network access (Cross-Site WebSocket Hijacking). A connection is refused with HTTP 403 when its <code>Origin</code> header does not match the host the request was sent to. If an app behind a reverse proxy now loads and then immediately disconnects, the proxy is rewriting the <code>Host</code> header: have it forward the original host (as <code>Host</code> or <code>X-Forwarded-Host</code>), or list the app’s public origin in the new <code>SHINY_WEBSOCKET_ALLOWED_ORIGINS</code> environment variable (comma-separated). To log such connections instead of refusing them, set the <code>SHINY_WEBSOCKET_CHECK_ORIGIN</code> environment variable to <code>"warn"</code>; to turn the check off, set it to <code>"off"</code>. Apps hosted on Posit products (Posit Connect, Posit Workbench, Posit Cloud, and shinyapps.io) are not affected. Previewing an app in Positron in a browser (outside Posit Workbench) requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).</p></li>

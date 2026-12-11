@@ -80,7 +80,7 @@ wsHandshakeOriginAllowed <- function(req) {
   # wsEffectiveRequestScheme).
   requestHosts <- c(
     req$HTTP_HOST,
-    head(splitCommaList(req$HTTP_X_FORWARDED_HOST), 1)
+    utils::head(splitCommaList(req$HTTP_X_FORWARDED_HOST), 1)
   )
   allowlist <- c(
     Sys.getenv("RS_SERVER_URL", ""),

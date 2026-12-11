@@ -59,7 +59,12 @@ test_that("a visible output's spinner still replaces the page pulse", {
   })
 
   app$run_js("document.getElementById('slow').click()")
-  app$wait_for_js("document.getElementById('txt').classList.contains('recalculating')")
+  # The server marks the output recalculating a moment before it marks the
+  # page busy, so wait for both before checking the pulse.
+  app$wait_for_js(
+    "document.documentElement.classList.contains('shiny-busy') &&
+      document.getElementById('txt').classList.contains('recalculating')"
+  )
   expect_identical(
     app$get_js("getComputedStyle(document.documentElement, '::after').display"),
     "none"
@@ -231,7 +236,9 @@ test_that("another package's spinner on a populated uiOutput() replaces the page
   for (id in c("cssloaders", "customloader", "shinybusy", "waiter")) {
     app$run_js(sprintf("document.getElementById('go_%s').click()", id))
     app$wait_for_js(sprintf(
-      "document.getElementById('%s').classList.contains('recalculating')", id
+      "document.documentElement.classList.contains('shiny-busy') &&
+        document.getElementById('%s').classList.contains('recalculating')",
+      id
     ))
     expect_identical(
       app$get_js("getComputedStyle(document.documentElement, '::after').display"),

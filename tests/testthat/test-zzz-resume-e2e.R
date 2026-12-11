@@ -242,7 +242,8 @@ test_that("saved state that no longer fits restarts the page from inputs only af
   p2 <- restart_process(e, env = c(E2E_EXTRA_SOURCE = "1"))
   stderr <- e2e_stderr_reader(p2)
   e2e_wait_until(function() identical(resumed_attr(b), "inputs"), timeout = 40, what = "shiny:resumed")
-  expect_match(e2e_text(b, "#count"), "Count: 0", fixed = TRUE)
+  # `shiny:resumed` fires when the answer arrives; the outputs come after.
+  e2e_wait_until(function() grepl("Count: 0", e2e_text(b, "#count"), fixed = TRUE), what = "Count: 0")
   e2e_wait_until(function() e2e_present(b, "#shiny-resume-lost"), what = "the resume-lost notice")
   expect_false(e2e_present(b, "#shiny-resume-ended"))
   e2e_wait_until(function() any(grepl("The session restarted from inputs only", stderr(), fixed = TRUE)), what = "the failure line")

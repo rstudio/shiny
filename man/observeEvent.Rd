@@ -43,10 +43,9 @@ this can be a simple reactive value like \code{input$click}, a call to a
 reactive expression like \code{dataset()}, or even a complex expression
 inside curly braces}
 
-\item{handlerExpr}{The expression to call whenever \code{eventExpr} is
-invalidated. This should be a side-effect-producing action (the return
-value will be ignored). It will be executed within an \code{\link[=isolate]{isolate()}}
-scope.}
+\item{handlerExpr}{The expression to evaluate for its side effects whenever
+\code{eventExpr} is invalidated. It runs within an \code{\link[=isolate]{isolate()}} scope. See
+\code{\link[=observe]{observe()}} for the behavior of expressions that return a promise.}
 
 \item{event.env}{The parent environment for the reactive expression. By default,
 this is the calling environment, the same as when defining an ordinary

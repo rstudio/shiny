@@ -18,8 +18,11 @@ observe(
 )
 }
 \arguments{
-\item{x}{An expression (quoted or unquoted). Any return value will be
-ignored.}
+\item{x}{An expression (quoted or unquoted) to evaluate for its side effects.
+If the expression returns a promise or a promise-compatible object,
+Shiny waits for it to settle before processing the session's next input
+update. If a later input must settle the promise, set up the asynchronous
+work and return \code{invisible(NULL)} from the observer.}
 
 \item{env}{The parent environment for the reactive expression. By default,
 this is the calling environment, the same as when defining an ordinary

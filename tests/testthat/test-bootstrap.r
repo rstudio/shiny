@@ -359,3 +359,40 @@ test_that("radioButtons() and checkboxGroupInput() accessibility", {
     cbg$attribs$`aria-labelledby`, cbg_lbl$attribs$id
   )
 })
+
+test_that("setCurrentTheme explains where to set the initial bslib theme", {
+  session <- ShinySession$new(list(
+    request = list(),
+    send = function(...) NULL,
+    close = function(...) NULL
+  ))
+  withr::defer(session$close())
+
+  withReactiveDomain(session, {
+    theme5 <- bslib::bs_theme(version = 5)
+    expect_error(
+      session$setCurrentTheme(theme5),
+      "Set `theme = bslib::bs_theme(version = 5)` in the app's UI",
+      fixed = TRUE
+    )
+
+    theme3 <- bslib::bs_theme(version = 3)
+    setCurrentTheme("custom.css")
+    expect_error(
+      session$setCurrentTheme(theme3),
+      "requires an initial bslib theme",
+      fixed = TRUE
+    )
+
+    setCurrentTheme(theme3)
+    expect_error(
+      session$setCurrentTheme(theme5),
+      "from 3 to 5",
+      fixed = TRUE
+    )
+
+    updated <- bslib::bs_theme(version = 3, bg = "#EEEEEE", fg = "#222222")
+    expect_no_error(session$setCurrentTheme(updated))
+    expect_identical(isolate(session$getCurrentTheme()), updated)
+  })
+})

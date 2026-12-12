@@ -56,6 +56,8 @@ theme at runtime with `session$setCurrentTheme(theme)` in an observer —
 heavier, since it triggers a full recompilation, but not limited to two
 modes.
 
+Set `theme = bslib::bs_theme(...)` in the initial UI. Use the same Bootstrap version when switching themes.
+
 ## Theming plots: thematic
 
 `bs_theme()` only produces CSS; it has no effect on server-rendered plot

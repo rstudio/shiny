@@ -1,5 +1,8 @@
 # shiny (development version)
 
+* For #4081, `session$setCurrentTheme()` now explains how to set the initial
+  bslib theme in the app's UI.
+
 # shiny 1.16.0
 
 ## Changes

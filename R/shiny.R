@@ -1809,10 +1809,18 @@ ShinySession <- R6Class(
       current_version <- bslib::theme_version(getCurrentTheme())
       next_version <- bslib::theme_version(theme)
       if (!identical(current_version, next_version)) {
+        problem <- if (is.null(current_version)) {
+          "session$setCurrentTheme() requires an initial bslib theme."
+        } else {
+          paste0(
+            "session$setCurrentTheme() cannot be used to change the Bootstrap version ",
+            "from ", current_version, " to ", next_version, "."
+          )
+        }
         stop(
-          "session$setCurrentTheme() cannot be used to change the Bootstrap version ",
-          "from ", current_version, " to ", next_version, ". ",
-          "Try using `bs_theme(version = ", next_version, ")` for initial theme.",
+          problem,
+          " Set `theme = bslib::bs_theme(version = ", next_version,
+          ")` in the app's UI, for example in `fluidPage()`.",
           call. = FALSE
         )
       }

@@ -156,3 +156,26 @@ test_that("the bookmark serializer only copies files the session wrote", {
   expect_error(serializerFileInput(forged, state_dir, owns = owns), "datapath")
   expect_false(file.exists(file.path(state_dir, "hosts")))
 })
+
+test_that("the bookmark serializer keeps each input's file when names clash", {
+  session <- make_session()
+  state_dir <- withr::local_tempdir()
+  owns <- session$.__enclos_env__$private$fileUploadContext$owns
+
+  # Every upload names its first file `0.txt`, so these collide in `state_dir`.
+  uploads <- lapply(c("AAA", "BBB", "CCC"), upload_file, session = session)
+  saved <- vapply(
+    uploads,
+    function(upload) serializerFileInput(upload, state_dir, owns = owns)$datapath,
+    character(1)
+  )
+
+  expect_equal(saved, c("0.txt", "0_1.txt", "0_2.txt"))
+  contents <- vapply(
+    file.path(state_dir, saved),
+    readLines,
+    character(1),
+    warn = FALSE
+  )
+  expect_equal(unname(contents), c("AAA", "BBB", "CCC"))
+})

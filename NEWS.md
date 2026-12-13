@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* The `stopApp()` documentation now explains that it disconnects all user sessions connected to the running app instance (#4353).
+
 # shiny 1.16.0
 
 ## Changes

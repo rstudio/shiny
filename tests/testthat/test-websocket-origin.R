@@ -3,8 +3,7 @@ withr::local_envvar(
   RSTUDIO_PROGRAM_MODE = NA,
   RS_SERVER_URL = NA,
   POSITRON_MODE = NA,
-  SHINY_WEBSOCKET_ALLOWED_ORIGINS = NA,
-  .local_envir = teardown_env()
+  SHINY_WEBSOCKET_ALLOWED_ORIGINS = NA
 )
 
 # Cross-origin handshakes are logged once per origin per process; start each

@@ -38,9 +38,9 @@ wsHandshakeOriginAction <- function(req) {
 #
 # Handshakes with no `Origin` header are allowed: browsers always send one, so
 # an absent header means a non-browser client (hosting platform, load test).
-# Posit Connect depends on this: it rewrites `Host` without recording the
-# original, but browser sessions reach the app through its SockJS proxy,
-# which opens the app's WebSocket itself, without an `Origin`.
+# Posit Connect and Posit Connect Cloud depend on this: they rewrite `Host`
+# to the app's local port, but browser sessions reach the app through a
+# SockJS proxy, which opens the app's WebSocket itself, without an `Origin`.
 # Otherwise the origin must match one of:
 #
 # * the request's `Host` header,

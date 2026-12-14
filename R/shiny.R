@@ -252,7 +252,7 @@ workerId <- local({
 #' }
 #' \item{user}{
 #'   User's log-in information. Useful for identifying users on hosted platforms
-#'   such as RStudio Connect and Shiny Server.
+#'   such as Posit Connect Cloud, Posit Connect, and Shiny Server.
 #' }
 #' \item{groups}{
 #'   The `user`'s relevant group information. Useful for determining what

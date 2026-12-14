@@ -304,6 +304,23 @@ test_that("Posit Connect's SockJS proxy is allowed, its direct path is not", {
   )))
 })
 
+test_that("Posit Connect Cloud's SockJS proxy is allowed", {
+  # Headers seen by a shiny 1.16.0 app deployed to Connect Cloud (2026-12):
+  # Host is the app's local port, X-Forwarded-Host is the public share host,
+  # and the SockJS proxy sends no Origin.
+  connectCloud <- list(
+    HTTP_HOST = "127.0.0.1:40863",
+    HTTP_X_FORWARDED_HOST = "01a275fd.share.connect.posit.cloud"
+  )
+  expect_true(wsHandshakeOriginAllowed(connectCloud))
+
+  # Other sites are still rejected
+  expect_false(wsHandshakeOriginAllowed(c(
+    connectCloud,
+    list(HTTP_ORIGIN = "https://evil.example.com")
+  )))
+})
+
 test_that("isWebSocketUpgrade detects upgrade requests", {
   expect_true(isWebSocketUpgrade(list(HTTP_UPGRADE = "websocket")))
   expect_true(isWebSocketUpgrade(list(HTTP_UPGRADE = "WebSocket")))

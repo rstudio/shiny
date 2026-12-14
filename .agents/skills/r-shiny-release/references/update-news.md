@@ -25,6 +25,10 @@ Sort the bullets by the first function name in each one.
   `... (#4485).`
 - Credit outside contributors as `(@user, #1234)`.
 - Wrap lines at 80 characters.
+- When a bullet names Posit hosting products, lead with Posit Connect Cloud
+  and leave out Posit Cloud and shinyapps.io. See "NEWS.md entries" in
+  `memory-bank/documentationStyle.md`. The same rule applies to the GitHub
+  release notes and the release blog post, which copy these bullets.
 
 Include a summary of the changes you made.
 

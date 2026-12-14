@@ -147,6 +147,12 @@ Bullet style:
   `(thanks @username, #1234)`.
 - Write in plain or present tense ("now works", "is now printed").
   Hard-wrapped and single-line bullets both appear.
+- When a bullet names Posit hosting products, list Posit Connect Cloud
+  first (e.g. "Posit Connect Cloud, Posit Connect, and Posit Workbench").
+  Leave out Posit Cloud (it has not accepted Shiny app deploys for over a
+  year) and shinyapps.io (it is being retired), unless the change only
+  affects one of them. Only name a product you have confirmed the claim
+  for; if Connect Cloud has not been checked, ask before listing it.
 
 ## Pitfalls
 

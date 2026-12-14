@@ -87,10 +87,12 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   again in `onWSOpen` (close), because httpuv completes the upgrade even
   after `onHeaders` has responded. A handshake is rejected when its `Origin`
   matches none of `Host`, the first `X-Forwarded-Host` entry,
-  the RStudio server URL, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`. Restart R
-  can clear `RS_SERVER_URL` in Workbench. In server mode, `rstudioServerUrl()`
-  then asks the IDE to translate the app's local URL (stored in the
-  app-scoped `appUrl` option) using its saved browser URL.
+  the URL returned by `rstudioServerUrl()`, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.
+  `rstudioServerUrl()` uses `RS_SERVER_URL` when set. Restarting R can clear
+  that variable in RStudio Server or RStudio on Posit Workbench. If it's
+  missing and `RSTUDIO_PROGRAM_MODE=server`, Shiny asks RStudio to translate
+  the app's local URL (the app-scoped `appUrl` option) using its saved
+  browser URL.
   `SHINY_WEBSOCKET_CHECK_ORIGIN` (`enforce`, the default; `warn`; `off`) sets
   the mode. A handshake with no `Origin` is always allowed, and Posit Connect
   and Posit Connect Cloud depend on that: their SockJS proxies dial the app

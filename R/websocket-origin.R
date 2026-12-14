@@ -46,8 +46,8 @@ wsHandshakeOriginAction <- function(req) {
 # * the request's `Host` header,
 # * the first `X-Forwarded-Host` entry (set by reverse proxies that rewrite
 #   `Host`),
-# * the Posit Workbench or RStudio Server URL (see rstudioServerUrl),
-#   since their proxy rewrites `Host` to `localhost:<port>`,
+# * `RS_SERVER_URL` or, in RStudio server mode, the URL recovered by
+#   rstudioServerUrl() when the proxy rewrites `Host` to `localhost:<port>`,
 # * the `SHINY_WEBSOCKET_ALLOWED_ORIGINS` environment variable
 #   (comma-separated; full origins or bare `host[:port]`).
 #
@@ -240,15 +240,16 @@ crossOriginMessage <- function(req, action) {
   ) {
     what <- paste0(
       refused,
-      " this app's connection because it couldn't determine your Posit ",
-      "Workbench or RStudio Server address. This can happen after restarting R.",
+      " this app's connection because it couldn't determine the address of ",
+      "your RStudio session. This can happen after you restart R in ",
+      "RStudio Server or RStudio on Posit Workbench.",
       allowedByWarn
     )
     fix <- paste0(
-      "Refresh your RStudio browser tab and run the app again. If you're ",
-      "running the app from a Terminal, open a new Terminal after refreshing.",
-      "\n\nAlternatively, if ", origin, " is your Workbench or RStudio Server ",
-      "address, add it", toAllowlist
+      "Refresh your RStudio browser tab. If you launched the app from the ",
+      "Terminal pane, open a new Terminal. Then run the app again.",
+      "\n\nAlternatively, if ", origin, " matches your RStudio server address, ",
+      "add it", toAllowlist
     )
   } else {
     what <- paste0(
@@ -289,9 +290,9 @@ crossOriginMessage <- function(req, action) {
   paste(c(what, fix, details), collapse = "\n\n")
 }
 
-# Restart R can clear RS_SERVER_URL, but the IDE retains the browser URL
-# used by rstudioapi::translateLocalUrl(). Ask the IDE directly so this
-# also works when the app doesn't have rstudioapi installed.
+# In server mode, RStudio can lose RS_SERVER_URL after Restart R but retains
+# the browser URL used by rstudioapi::translateLocalUrl(). Ask RStudio
+# directly so this also works when the app doesn't have rstudioapi installed.
 rstudioServerUrl <- function() {
   url <- Sys.getenv("RS_SERVER_URL")
   if (nzchar(url) || Sys.getenv("RSTUDIO_PROGRAM_MODE") != "server") {

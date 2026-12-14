@@ -270,9 +270,7 @@ test_that("cross-origin logging is bounded, since the client picks the origin", 
   expect_lte(length(.globals$wsOriginsLogged), 101)
 })
 
-test_that("RS_SERVER_URL covers the Workbench/RStudio Server proxy", {
-  # Posit Workbench / RStudio Server rewrite Host to localhost:<port> without
-  # recording the original host, and set RS_SERVER_URL in session processes
+test_that("RS_SERVER_URL covers the RStudio Server proxy", {
   req <- list(
     HTTP_HOST = "localhost:8787",
     HTTP_ORIGIN = "https://workbench.example.com"
@@ -295,7 +293,7 @@ test_that("RS_SERVER_URL covers the Workbench/RStudio Server proxy", {
   )))
 })
 
-local_workbench_app <- function(env = parent.frame()) {
+local_rstudio_server_app <- function(env = parent.frame()) {
   withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server", .local_envir = env)
   app <- shinyApp(fluidPage(), function(input, output) {})
   handle <- startApp(app, launch.browser = FALSE, quiet = TRUE)
@@ -303,8 +301,8 @@ local_workbench_app <- function(env = parent.frame()) {
   handle
 }
 
-test_that("after Restart R only the running app's translated origin is recovered", {
-  handle <- local_workbench_app()
+test_that("RStudio Server can recover the app's origin after Restart R", {
+  handle <- local_rstudio_server_app()
   withr::local_envvar(RS_SERVER_URL = "")
   withr::local_environment(list(
     .rs.api.translateLocalUrl = function(url, absolute = FALSE) {
@@ -338,8 +336,8 @@ test_that("after Restart R only the running app's translated origin is recovered
   expect_false(wsHandshakeOriginAllowed(req))
 })
 
-test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
-  local_workbench_app()
+test_that("only RStudio in server mode gets advice to refresh the IDE", {
+  local_rstudio_server_app()
   withr::local_environment(list(), name = "tools:rstudio")
   req <- list(
     HTTP_HOST = "localhost:4567",
@@ -348,7 +346,8 @@ test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
   expect_false(wsHandshakeOriginAllowed(req))
   for (action in c("warn", "reject")) {
     msg <- crossOriginMessage(req, action)
-    expect_match(msg, "Workbench")
+    expect_match(msg, "RStudio Server")
+    expect_match(msg, "RStudio on Posit Workbench")
     expect_match(msg, "Refresh your RStudio browser tab")
     expect_match(msg, "new Terminal")
     expect_lt(
@@ -357,10 +356,14 @@ test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
     )
     expect_match(msg, "Request headers")
   }
+  for (mode in c("desktop", NA)) {
+    withr::local_envvar(RSTUDIO_PROGRAM_MODE = mode)
+    expect_no_match(crossOriginMessage(req, "reject"), "Refresh")
+  }
 })
 
 test_that("failed or untranslated IDE URLs never authorize an origin", {
-  handle <- local_workbench_app()
+  handle <- local_rstudio_server_app()
   withr::local_environment(list(
     .rs.api.translateLocalUrl = function(url, absolute) result(url)
   ), name = "tools:rstudio")

@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* Fixed #4278: `updateSelectizeInput()` now preserves selected values when updating Selectize options without an explicit selection.
+
 # shiny 1.16.0
 
 ## Changes

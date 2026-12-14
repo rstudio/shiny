@@ -1,3 +1,12 @@
+# Keep the IDE running the tests from supplying its own origin or advice.
+withr::local_envvar(
+  RSTUDIO_PROGRAM_MODE = NA,
+  RS_SERVER_URL = NA,
+  POSITRON_MODE = NA,
+  SHINY_WEBSOCKET_ALLOWED_ORIGINS = NA,
+  .local_envir = teardown_env()
+)
+
 # Cross-origin handshakes are logged once per origin per process; start each
 # test that checks the log from a clean slate.
 local_origin_log <- function(env = parent.frame()) {
@@ -284,6 +293,71 @@ test_that("RS_SERVER_URL covers the Workbench/RStudio Server proxy", {
     HTTP_HOST = "localhost:8787",
     HTTP_ORIGIN = "http://evil.example.com"
   )))
+})
+
+test_that("after Restart R only the translated Workbench origin is recovered", {
+  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server", RS_SERVER_URL = "")
+  withr::local_environment(list(
+    .rs.api.translateLocalUrl = function(url, absolute = FALSE) {
+      path <- "s/example/p/12345678/"
+      if (absolute) paste0("https://workbench.example.com:8443/", path) else path
+    }
+  ), name = "tools:rstudio")
+  req <- list(
+    HTTP_HOST = "localhost:4567",
+    HTTP_ORIGIN = "https://workbench.example.com:8443"
+  )
+  expect_true(wsHandshakeOriginAllowed(req))
+  for (origin in c(
+    "http://workbench.example.com:8443",
+    "https://workbench.example.com",
+    "https://other.example.com"
+  )) {
+    other <- list(HTTP_HOST = req$HTTP_HOST, HTTP_ORIGIN = origin)
+    expect_false(wsHandshakeOriginAllowed(other))
+    expect_no_match(crossOriginMessage(other, "reject"), "Refresh")
+  }
+
+  withr::local_envvar(RS_SERVER_URL = "https://current.example.com/")
+  expect_false(wsHandshakeOriginAllowed(req))
+  withr::local_envvar(RS_SERVER_URL = NA, RSTUDIO_PROGRAM_MODE = "desktop")
+  expect_false(wsHandshakeOriginAllowed(req))
+})
+
+test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
+  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server")
+  withr::local_environment(list(), name = "tools:rstudio")
+  req <- list(
+    HTTP_HOST = "localhost:4567",
+    HTTP_ORIGIN = "https://workbench.example.com"
+  )
+  expect_false(wsHandshakeOriginAllowed(req))
+  for (action in c("warn", "reject")) {
+    msg <- crossOriginMessage(req, action)
+    expect_match(msg, "Workbench")
+    expect_match(msg, "Refresh your RStudio browser tab")
+    expect_match(msg, "new Terminal")
+    expect_lt(
+      regexpr("Refresh", msg),
+      regexpr("SHINY_WEBSOCKET_ALLOWED_ORIGINS", msg)
+    )
+    expect_match(msg, "Request headers")
+  }
+})
+
+test_that("failed or untranslated IDE URLs never authorize an origin", {
+  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server")
+  withr::local_environment(list(
+    .rs.api.translateLocalUrl = function(url, absolute) result(url)
+  ), name = "tools:rstudio")
+  req <- list(HTTP_HOST = "localhost:4567", HTTP_ORIGIN = "https://p")
+  result <- function(url) "p/12345678/"
+  expect_false(wsHandshakeOriginAllowed(req))
+  result <- function(url) stop("IDE unavailable")
+  expect_false(wsHandshakeOriginAllowed(req))
+  result <- identity
+  req$HTTP_ORIGIN <- "http://127.0.0.1:3838"
+  expect_false(wsHandshakeOriginAllowed(req))
 })
 
 test_that("Posit Connect's SockJS proxy is allowed, its direct path is not", {

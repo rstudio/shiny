@@ -46,9 +46,8 @@ wsHandshakeOriginAction <- function(req) {
 # * the request's `Host` header,
 # * the first `X-Forwarded-Host` entry (set by reverse proxies that rewrite
 #   `Host`),
-# * the `RS_SERVER_URL` environment variable, which Posit Workbench and
-#   RStudio Server set in session processes because their proxy rewrites
-#   `Host` to `localhost:<port>` without recording the original host,
+# * the Posit Workbench or RStudio Server URL (see rstudioServerUrl),
+#   since their proxy rewrites `Host` to `localhost:<port>`,
 # * the `SHINY_WEBSOCKET_ALLOWED_ORIGINS` environment variable
 #   (comma-separated; full origins or bare `host[:port]`).
 #
@@ -82,10 +81,7 @@ wsHandshakeOriginAllowed <- function(req) {
     req$HTTP_HOST,
     utils::head(splitCommaList(req$HTTP_X_FORWARDED_HOST), 1)
   )
-  allowlist <- c(
-    Sys.getenv("RS_SERVER_URL", ""),
-    wsAllowedOrigins()
-  )
+  allowlist <- c(rstudioServerUrl(), wsAllowedOrigins())
 
   candidates <- list()
   for (value in requestHosts) {
@@ -238,6 +234,22 @@ crossOriginMessage <- function(req, action) {
         )
       }
     )
+  } else if (
+    allowable && Sys.getenv("RSTUDIO_PROGRAM_MODE") == "server" &&
+    !nzchar(rstudioServerUrl())
+  ) {
+    what <- paste0(
+      refused,
+      " this app's connection because it couldn't determine your Posit ",
+      "Workbench or RStudio Server address. This can happen after restarting R.",
+      allowedByWarn
+    )
+    fix <- paste0(
+      "Refresh your RStudio browser tab and run the app again. If you're ",
+      "running the app from a Terminal, open a new Terminal after refreshing.",
+      "\n\nAlternatively, if ", origin, " is your Workbench or RStudio Server ",
+      "address, add it", toAllowlist
+    )
   } else {
     what <- paste0(
       refused,
@@ -275,6 +287,30 @@ crossOriginMessage <- function(req, action) {
     ".)"
   )
   paste(c(what, fix, details), collapse = "\n\n")
+}
+
+# Restart R can clear RS_SERVER_URL, but the IDE retains the browser URL
+# used by rstudioapi::translateLocalUrl(). Translate a loopback URL to get
+# that origin without opening a port or requiring rstudioapi.
+rstudioServerUrl <- function() {
+  url <- Sys.getenv("RS_SERVER_URL")
+  if (nzchar(url) || Sys.getenv("RSTUDIO_PROGRAM_MODE") != "server") {
+    return(url)
+  }
+
+  localUrl <- "http://127.0.0.1:3838/"
+  url <- tryCatch({
+    translate <- get(
+      ".rs.api.translateLocalUrl",
+      envir = as.environment("tools:rstudio"),
+      inherits = FALSE
+    )
+    translate(localUrl, absolute = TRUE)
+  }, error = function(e) NULL)
+  if (rlang::is_string(url) && url != localUrl && grepl("^https?://", url)) {
+    return(url)
+  }
+  ""
 }
 
 # The version of Positron running in a browser, if it's older than 2026.12.0;

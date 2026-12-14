@@ -11,6 +11,8 @@ resolves; only *other* sessions keep working in the meantime. If you need
 the invoking session itself to stay responsive while a task runs, that is
 the extended-tasks topic, not this one.
 
+When a later input must settle a promise, such as a confirmation in a modal, register the callbacks and return `invisible(NULL)` from the observer. Shiny can then process the input while the promise is pending.
+
 {promises} (>= 1.5.0) is a hard Import of shiny, so its API is always
 available — no extra dependency to add.
 

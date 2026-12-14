@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* Clarified how promises returned by `observe()` affect input processing in the current session. (#4515)
+
 # shiny 1.16.0
 
 ## Changes

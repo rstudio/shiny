@@ -89,7 +89,8 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   matches none of `Host`, the first `X-Forwarded-Host` entry,
   the RStudio server URL, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`. Restart R
   can clear `RS_SERVER_URL` in Workbench. In server mode, `rstudioServerUrl()`
-  then asks the IDE to translate a loopback URL using its saved browser URL.
+  then asks the IDE to translate the app's local URL (stored in the
+  app-scoped `appUrl` option) using its saved browser URL.
   `SHINY_WEBSOCKET_CHECK_ORIGIN` (`enforce`, the default; `warn`; `off`) sets
   the mode. A handshake with no `Origin` is always allowed, and Posit Connect
   and Posit Connect Cloud depend on that: their SockJS proxies dial the app

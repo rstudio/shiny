@@ -295,10 +295,20 @@ test_that("RS_SERVER_URL covers the Workbench/RStudio Server proxy", {
   )))
 })
 
-test_that("after Restart R only the translated Workbench origin is recovered", {
-  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server", RS_SERVER_URL = "")
+local_workbench_app <- function(env = parent.frame()) {
+  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server", .local_envir = env)
+  app <- shinyApp(fluidPage(), function(input, output) {})
+  handle <- startApp(app, launch.browser = FALSE, quiet = TRUE)
+  withr::defer(handle$stop(), envir = env)
+  handle
+}
+
+test_that("after Restart R only the running app's translated origin is recovered", {
+  handle <- local_workbench_app()
+  withr::local_envvar(RS_SERVER_URL = "")
   withr::local_environment(list(
     .rs.api.translateLocalUrl = function(url, absolute = FALSE) {
+      if (!identical(url, handle$url())) return(url)
       path <- "s/example/p/12345678/"
       if (absolute) paste0("https://workbench.example.com:8443/", path) else path
     }
@@ -322,10 +332,14 @@ test_that("after Restart R only the translated Workbench origin is recovered", {
   expect_false(wsHandshakeOriginAllowed(req))
   withr::local_envvar(RS_SERVER_URL = NA, RSTUDIO_PROGRAM_MODE = "desktop")
   expect_false(wsHandshakeOriginAllowed(req))
+
+  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server")
+  handle$stop()
+  expect_false(wsHandshakeOriginAllowed(req))
 })
 
 test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
-  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server")
+  local_workbench_app()
   withr::local_environment(list(), name = "tools:rstudio")
   req <- list(
     HTTP_HOST = "localhost:4567",
@@ -346,7 +360,7 @@ test_that("an unavailable Workbench URL leads with advice to refresh the IDE", {
 })
 
 test_that("failed or untranslated IDE URLs never authorize an origin", {
-  withr::local_envvar(RSTUDIO_PROGRAM_MODE = "server")
+  handle <- local_workbench_app()
   withr::local_environment(list(
     .rs.api.translateLocalUrl = function(url, absolute) result(url)
   ), name = "tools:rstudio")
@@ -356,7 +370,7 @@ test_that("failed or untranslated IDE URLs never authorize an origin", {
   result <- function(url) stop("IDE unavailable")
   expect_false(wsHandshakeOriginAllowed(req))
   result <- identity
-  req$HTTP_ORIGIN <- "http://127.0.0.1:3838"
+  req$HTTP_ORIGIN <- handle$url()
   expect_false(wsHandshakeOriginAllowed(req))
 })
 

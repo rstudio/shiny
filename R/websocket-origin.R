@@ -290,15 +290,19 @@ crossOriginMessage <- function(req, action) {
 }
 
 # Restart R can clear RS_SERVER_URL, but the IDE retains the browser URL
-# used by rstudioapi::translateLocalUrl(). Translate a loopback URL to get
-# that origin without opening a port or requiring rstudioapi.
+# used by rstudioapi::translateLocalUrl(). Ask the IDE directly so this
+# also works when the app doesn't have rstudioapi installed.
 rstudioServerUrl <- function() {
   url <- Sys.getenv("RS_SERVER_URL")
   if (nzchar(url) || Sys.getenv("RSTUDIO_PROGRAM_MODE") != "server") {
     return(url)
   }
 
-  localUrl <- "http://127.0.0.1:3838/"
+  localUrl <- getShinyOption("appUrl")
+  if (is.null(localUrl)) {
+    return("")
+  }
+
   url <- tryCatch({
     translate <- get(
       ".rs.api.translateLocalUrl",

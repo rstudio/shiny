@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* Recreated modules send input defaults even when they match the previous module's last values. (#4430)
+
 # shiny 1.16.0
 
 ## Changes

@@ -1,4 +1,4 @@
-/*! shiny 1.16.0.9000 | (c) 2012-2026 Posit Software, PBC. | License: MIT + file LICENSE */
+/*! undefined undefined | (c) 2012-2026 Posit Software, PBC. | License: undefined */
 "use strict";
 (() => {
   var __create = Object.create;
@@ -5873,6 +5873,7 @@ ${duplicateIdMsg}`;
       (0, import_jquery35.default)(el).removeClass("shiny-bound-input");
       bindingsRegistry.removeBinding(id, "input");
       binding.unsubscribe(el);
+      if (id) shinyForgetLastInputValue(id);
       (0, import_jquery35.default)(el).trigger({
         type: "shiny:unbound",
         // @ts-expect-error; Can not remove info on a established, malformed Event object
@@ -7317,7 +7318,7 @@ ${duplicateIdMsg}`;
   // srcts/src/shiny/index.ts
   var ShinyClass = class {
     constructor() {
-      this.version = "1.16.0.9000";
+      this.version = "undefined";
       const { inputBindings, fileInputBinding: fileInputBinding2 } = initInputBindings();
       const { outputBindings } = initOutputBindings();
       setFileInputBinding(fileInputBinding2);

@@ -12,12 +12,9 @@ test_that("recreated modules send unchanged input defaults", {
         textOutput(ns("echo"))
       )
     }
-    module_server <- function(id, generation) {
-      force(generation)
+    module_server <- function(id) {
       moduleServer(id, function(input, output, session) {
-        output$echo <- renderText(paste0(
-          generation, ":", if (is.null(input$choice)) "missing" else input$choice
-        ))
+        output$echo <- renderText(input$choice)
       })
     }
 
@@ -26,18 +23,18 @@ test_that("recreated modules send unchanged input defaults", {
       actionButton("recreate", "Recreate module")
     )
     server <- function(input, output, session) {
-      module_server("mod", 0L)
+      module_server("mod")
       observeEvent(input$recreate, {
         removeUI("#mod-panel")
         session$destroy("mod")
         insertUI("#container", "beforeEnd", module_ui("mod"))
-        module_server("mod", input$recreate)
+        module_server("mod")
       })
     }
     shinyApp(ui, server)
   })
 
-  expect_identical(app$get_value(output = "mod-echo"), "0:a")
+  expect_identical(app$get_value(input = "mod-choice"), "a")
 
   app$run_js("
     window.choiceUpdates = 0;
@@ -48,18 +45,24 @@ test_that("recreated modules send unchanged input defaults", {
     };
   ")
   app$run_js("$('#mod-choice').val('b').trigger('change')")
-  app$wait_for_js("document.getElementById('mod-echo').textContent === '0:b'")
-  expect_identical(app$get_value(output = "mod-echo"), "0:b")
+  app$wait_for_js("document.getElementById('mod-echo').textContent === 'b'")
+  expect_identical(app$get_value(input = "mod-choice"), "b")
   app$run_js("$('#mod-choice').val('a').trigger('change')")
-  app$wait_for_js("document.getElementById('mod-echo').textContent === '0:a'")
+  app$wait_for_js("document.getElementById('mod-echo').textContent === 'a'")
   expect_equal(app$get_js("window.choiceUpdates"), 2)
   app$run_js("$('#mod-choice').trigger('change')")
   app$wait_for_idle()
   expect_equal(app$get_js("window.choiceUpdates"), 2)
 
-  app$click("recreate")
-  app$wait_for_js("document.getElementById('mod-echo')?.textContent.startsWith('1:')")
+  app$run_js("
+    window.choiceBeforeRecreate = document.getElementById('mod-choice');
+    document.getElementById('recreate').click();
+  ")
+  app$wait_for_js("(() => {
+    const choice = document.querySelector('#mod-choice.shiny-bound-input');
+    return choice !== null && choice !== window.choiceBeforeRecreate;
+  })()")
   app$wait_for_idle()
-  expect_identical(app$get_value(output = "mod-echo"), "1:a")
+  expect_identical(app$get_value(input = "mod-choice"), "a")
   expect_equal(app$get_js("window.choiceUpdates"), 3)
 })

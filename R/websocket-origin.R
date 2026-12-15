@@ -242,7 +242,7 @@ crossOriginMessage <- function(req, action) {
       refused,
       " this app's connection because it couldn't determine the address of ",
       "your RStudio session. This can happen after you restart R in ",
-      "RStudio Server or RStudio on Posit Workbench.",
+      "RStudio on Posit Workbench.",
       allowedByWarn
     )
     fix <- paste0(

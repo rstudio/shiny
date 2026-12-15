@@ -300,7 +300,7 @@ local_rstudio_server_app <- function(env = parent.frame()) {
   handle
 }
 
-test_that("RStudio Server can recover the app's origin after Restart R", {
+test_that("RStudio in server mode can recover the app's origin after Restart R", {
   handle <- local_rstudio_server_app()
   withr::local_envvar(RS_SERVER_URL = "")
   withr::local_environment(list(
@@ -345,7 +345,6 @@ test_that("only RStudio in server mode gets advice to refresh the IDE", {
   expect_false(wsHandshakeOriginAllowed(req))
   for (action in c("warn", "reject")) {
     msg <- crossOriginMessage(req, action)
-    expect_match(msg, "RStudio Server")
     expect_match(msg, "RStudio on Posit Workbench")
     expect_match(msg, "Refresh your RStudio browser tab")
     expect_match(msg, "new Terminal")

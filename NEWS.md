@@ -1,9 +1,9 @@
 # shiny (development version)
 
 * Apps launched from the R console no longer load and immediately disconnect
-  after you restart R in RStudio Server or RStudio on Posit Workbench. If
-  Shiny can't determine the server address, it now suggests refreshing the
-  RStudio browser tab (#4519).
+  after you restart R in RStudio on Posit Workbench. If Shiny can't determine
+  the server address, it now suggests refreshing the RStudio browser tab
+  (#4519).
 
 # shiny 1.16.0
 

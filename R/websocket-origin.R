@@ -240,16 +240,18 @@ crossOriginMessage <- function(req, action) {
   ) {
     what <- paste0(
       refused,
-      " this app's connection because it couldn't determine the address of ",
-      "your RStudio session. This can happen after you restart R in ",
-      "RStudio on Posit Workbench.",
+      " a connection to this app from a page at ", origin, ". Shiny couldn't ",
+      "find your RStudio session's address to compare it with, which can ",
+      "happen after you restart R in RStudio on Posit Workbench.",
       allowedByWarn
     )
     fix <- paste0(
-      "Refresh your RStudio browser tab. If you launched the app from the ",
-      "Terminal pane, open a new Terminal. Then run the app again.",
-      "\n\nAlternatively, if ", origin, " matches your RStudio server address, ",
-      "add it", toAllowlist
+      "If that page is your own app",
+      if (action == "reject") " (it loads, then grays out)",
+      ", refresh your RStudio browser tab and run the app again. If you ",
+      "launched the app from the Terminal pane, open a new Terminal first.",
+      "\n\nIf refreshing doesn't help and ", origin, " is your RStudio server ",
+      "address, add it", toAllowlist
     )
   } else {
     what <- paste0(

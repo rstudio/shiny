@@ -226,7 +226,8 @@ JS side, in `srcts/src/bindings/`:
   `sendInput()` (`method: "update"`), `makeRequest()` (binary blobs) and
   `dispatchMessage()`. `dispatchMessage()` triggers `shiny:message`, updates
   `OutputProgressReporter`, and runs handlers in `messageHandlerOrder`
-  (registration order in `_init()`).
+  (registration order in `_init()`). The `values` handler reports rendering
+  errors per output and continues processing later values in the same message.
 - `ShinyClass` (`srcts/src/shiny/index.ts`) becomes `window.Shiny` in
   `srcts/src/initialize/index.ts`.
 - **Output progress (`.recalculating`):** a state machine in

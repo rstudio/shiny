@@ -731,7 +731,12 @@ class ShinyApp {
 
       for (const key in message) {
         if (hasOwnProperty(message, key)) {
-          await this.receiveOutput(key, message[key]);
+          try {
+            await this.receiveOutput(key, message[key]);
+          } catch (e) {
+            showErrorInClientConsole(e);
+            console.error(e);
+          }
         }
       }
     });

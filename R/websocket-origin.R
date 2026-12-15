@@ -312,10 +312,10 @@ rstudioServerUrl <- function() {
     )
     translate(localUrl, absolute = TRUE)
   }, error = function(e) NULL)
-  if (rlang::is_string(url) && url != localUrl && grepl("^https?://", url)) {
-    return(url)
+  if (!rlang::is_string(url) || url == localUrl || !grepl("^https?://", url)) {
+    return("")
   }
-  ""
+  url
 }
 
 # The version of Positron running in a browser, if it's older than 2026.12.0;

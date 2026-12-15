@@ -232,6 +232,13 @@ ReactiveVal <- R6Class(
 #' named list of variables). For a one-off reactive value, it's more natural to
 #' use `reactiveVal`. See the Examples section for an illustration.
 #'
+#' To reset an existing reactive value, call it with its initial value. For
+#' example, after `counter <- reactiveVal(0)`, call `counter(0)` to reset it.
+#' Assigning `counter <- reactiveVal(0)` again creates a separate reactive value
+#' and changes the binding for `counter` in that R environment. Existing reactive
+#' dependencies stay attached to the value each consumer last read. Each
+#' consumer records its dependencies again when it next runs.
+#'
 #' @param value An optional initial value.
 #' @param label An optional label, for debugging purposes (see
 #'   [reactlog()]). If missing, a label will be automatically

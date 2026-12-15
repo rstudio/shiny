@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* The `reactivePoll()` help shows how to check for updates in response to a user action (#4369).
+
 # shiny 1.16.0
 
 ## Changes

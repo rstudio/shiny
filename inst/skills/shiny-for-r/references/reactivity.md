@@ -142,6 +142,11 @@ data <- reactivePoll(
 )
 ```
 
+For an immediate check after a user action, read a `reactiveVal()` inside
+`checkFunc` and change that value in the action handler. Return the data
+source's change indicator from `checkFunc` so `valueFunc` runs when the
+source changes. See `?reactivePoll` for an example using an `actionButton()` input.
+
 ## Cache across sessions: `bindCache()`
 
 Ordinary `reactive()` remembers only its most recent value; `bindCache()`

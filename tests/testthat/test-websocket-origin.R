@@ -322,7 +322,7 @@ test_that("RStudio in server mode can recover the app's origin after Restart R",
   )) {
     other <- list(HTTP_HOST = req$HTTP_HOST, HTTP_ORIGIN = origin)
     expect_false(wsHandshakeOriginAllowed(other))
-    expect_no_match(crossOriginMessage(other, "reject"), "Refresh")
+    expect_no_match(crossOriginMessage(other, "reject"), "refresh your RStudio")
   }
 
   withr::local_envvar(RS_SERVER_URL = "https://current.example.com/")
@@ -346,17 +346,17 @@ test_that("only RStudio in server mode gets advice to refresh the IDE", {
   for (action in c("warn", "reject")) {
     msg <- crossOriginMessage(req, action)
     expect_match(msg, "RStudio on Posit Workbench")
-    expect_match(msg, "Refresh your RStudio browser tab")
+    expect_match(msg, "refresh your RStudio browser tab")
     expect_match(msg, "new Terminal")
     expect_lt(
-      regexpr("Refresh", msg),
+      regexpr("refresh your RStudio", msg),
       regexpr("SHINY_WEBSOCKET_ALLOWED_ORIGINS", msg)
     )
     expect_match(msg, "Request headers")
   }
   for (mode in c("desktop", NA)) {
     withr::local_envvar(RSTUDIO_PROGRAM_MODE = mode)
-    expect_no_match(crossOriginMessage(req, "reject"), "Refresh")
+    expect_no_match(crossOriginMessage(req, "reject"), "refresh your RStudio")
   }
 })
 

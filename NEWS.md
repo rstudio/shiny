@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* The `reactivePoll()` help shows how to check for updates in response to a user action (#4369).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

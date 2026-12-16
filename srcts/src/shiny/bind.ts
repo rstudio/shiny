@@ -9,7 +9,11 @@ import type {
   InputValidateDecorator,
 } from "../inputPolicies";
 import type { EventPriority } from "../inputPolicies/inputPolicy";
-import { shinyAppBindOutput, shinyAppUnbindOutput } from "./initedMethods";
+import {
+  shinyAppBindOutput,
+  shinyAppUnbindOutput,
+  shinyForgetLastInputValue,
+} from "./initedMethods";
 import { sendOutputInfoFns } from "./sendOutputInfo";
 
 type BindScope = HTMLElement | JQuery<HTMLElement>;
@@ -396,6 +400,8 @@ function unbindInputs(
 
     bindingsRegistry.removeBinding(id, "input");
     binding.unsubscribe(el);
+    // A replacement binding must send its initial value even if it is unchanged.
+    if (id) shinyForgetLastInputValue(id);
     $(el).trigger({
       type: "shiny:unbound",
       // @ts-expect-error; Can not remove info on a established, malformed Event object

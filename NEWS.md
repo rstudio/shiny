@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* Recreated modules send input defaults even when they match the previous module's last values. (#4523)
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

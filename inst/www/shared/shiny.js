@@ -5873,6 +5873,7 @@ ${duplicateIdMsg}`;
       (0, import_jquery35.default)(el).removeClass("shiny-bound-input");
       bindingsRegistry.removeBinding(id, "input");
       binding.unsubscribe(el);
+      if (id) shinyForgetLastInputValue(id);
       (0, import_jquery35.default)(el).trigger({
         type: "shiny:unbound",
         // @ts-expect-error; Can not remove info on a established, malformed Event object

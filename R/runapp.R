@@ -543,6 +543,7 @@ startApp <- function(
     }
 
     appUrl <- paste("http://", browseHost, ":", port, sep="")
+    shinyOptions(appUrl = appUrl)
     if (is.function(launch.browser))
       launch.browser(appUrl)
     else if (launch.browser)

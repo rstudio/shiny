@@ -3,7 +3,7 @@
 ## Bug fixes
 
 * With Bootstrap 5, calling `showModal()` several times in quick succession
-  no longer leaves duplicate dialogs on the page (#4261).
+  no longer leaves duplicate dialogs on the page (#4526).
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R
   console no longer gray out right after loading. Shiny 1.16.0 refused the

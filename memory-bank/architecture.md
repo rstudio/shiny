@@ -90,7 +90,8 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   `RS_SERVER_URL`, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.
   `SHINY_WEBSOCKET_CHECK_ORIGIN` (`enforce`, the default; `warn`; `off`) sets
   the mode. A handshake with no `Origin` is always allowed, and Posit Connect
-  depends on that: its SockJS proxy dials the app without one. py-shiny
+  and Posit Connect Cloud depend on that: their SockJS proxies dial the app
+  without one. py-shiny
   reads the same environment variables, so change the two together.
 - **Client to server:** `decodeMessage()` parses JSON. A binary frame starts
   with the `0x01020202` signature, followed by length-prefixed parts: JSON

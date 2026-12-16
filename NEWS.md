@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* Fixed #4278: `updateSelectizeInput()` now preserves selected values when updating Selectize options without an explicit selection.
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

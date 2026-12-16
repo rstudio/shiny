@@ -308,9 +308,18 @@ class SelectInputBinding extends InputBinding {
 
     if (update) {
       const settings = $.extend(control.settings, options);
+      const selected = control.items.slice();
 
       control.destroy();
       control = $el.selectize(settings)[0].selectize as SelectizeInfo;
+
+      // Rebuilding can reset selection to the values in the original HTML.
+      if (
+        !hasDefinedProperty(options, "items") &&
+        selected.every((item) => hasDefinedProperty(control.options, item))
+      ) {
+        control.setValue(selected, true);
+      }
     }
 
     return control;

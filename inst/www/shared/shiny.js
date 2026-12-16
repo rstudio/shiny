@@ -2516,8 +2516,12 @@
       let control = $el.selectize(options)[0].selectize;
       if (update) {
         const settings = import_jquery19.default.extend(control.settings, options);
+        const selected = control.items.slice();
         control.destroy();
         control = $el.selectize(settings)[0].selectize;
+        if (!hasDefinedProperty(options, "items") && selected.every((item) => hasDefinedProperty(control.options, item))) {
+          control.setValue(selected, true);
+        }
       }
       return control;
     }

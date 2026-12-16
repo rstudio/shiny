@@ -2,6 +2,14 @@
 
 * Recreated modules send input defaults even when they match the previous module's last values. (#4523)
 
+## Bug fixes
+
+* After you restart R in RStudio on Posit Workbench, apps you run from the R
+  console no longer gray out right after loading. Shiny 1.16.0 refused the
+  app's own connection there, because restarting R cleared the server address
+  Shiny checks connections against. If Shiny still can't find that address,
+  its message now suggests refreshing the RStudio browser tab (#4519).
+
 # shiny 1.16.0
 
 ## Changes

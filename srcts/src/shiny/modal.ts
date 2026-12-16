@@ -3,6 +3,30 @@ import { shinyUnbindAll } from "./initedMethods";
 import type { HtmlDep } from "./render";
 import { renderContentAsync, renderDependenciesAsync } from "./render";
 
+let modalTransition: Promise<void> | undefined;
+
+function trackModalTransition(event: Event): void {
+  const modal = event.target;
+
+  if (!(modal instanceof HTMLElement) || modal.id !== "shiny-modal") return;
+
+  const completionEvent =
+    event.type === "show.bs.modal" ? "shown.bs.modal" : "hidden.bs.modal";
+
+  modalTransition = new Promise<void>((resolve) => {
+    const onComplete = () => resolve();
+    modal.addEventListener(completionEvent, onComplete, { once: true });
+
+    queueMicrotask(() => {
+      // A canceled show or hide does not dispatch its completion event.
+      if (event.defaultPrevented) {
+        modal.removeEventListener(completionEvent, onComplete);
+        resolve();
+      }
+    });
+  });
+}
+
 // Show a modal dialog. This is meant to handle two types of cases: one is
 // that the content is a Bootstrap modal dialog, and the other is that the
 // content is non-Bootstrap. Bootstrap modals require some special handling,
@@ -23,6 +47,22 @@ async function show({
   // the modal, then render the content in the modal.
   await renderDependenciesAsync(deps);
 
+  // Bootstrap 5 can reattach a dialog during its opening transition.
+  // Close it before replacing it so Bootstrap also restores page scrolling.
+  await modalTransition;
+  const previousModal = $("#shiny-modal-wrapper #shiny-modal")[0];
+  const previousInstance =
+    previousModal && window.bootstrap?.Modal?.getInstance?.(previousModal);
+  if (previousInstance) {
+    previousInstance.hide();
+    await modalTransition;
+
+    // A canceled hide leaves the existing dialog open.
+    if (previousModal.isConnected && previousModal.classList.contains("show")) {
+      return;
+    }
+  }
+
   // If there was an existing Bootstrap modal, then there will be a modal-
   // backdrop div that was added outside of the modal wrapper, and it must be
   // removed; otherwise there can be multiple of these divs.
@@ -34,6 +74,11 @@ async function show({
   if ($modal.length === 0) {
     $modal = $('<div id="shiny-modal-wrapper"></div>');
     $(document.body).append($modal);
+
+    // Bootstrap 5 dispatches native modal events. Earlier versions use
+    // jQuery events and do not reattach a replaced dialog.
+    $modal[0].addEventListener("show.bs.modal", trackModalTransition);
+    $modal[0].addEventListener("hide.bs.modal", trackModalTransition);
 
     // If the wrapper's content is a Bootstrap modal, then when the inner
     // modal is hidden, remove the entire thing, including wrapper.

@@ -10,7 +10,8 @@ updateDateInput(
   label = NULL,
   value = NULL,
   min = NULL,
-  max = NULL
+  max = NULL,
+  datesdisabled = NULL
 )
 }
 \arguments{
@@ -30,6 +31,9 @@ in the client's time zone.}
 
 \item{max}{The maximum allowed date. Either a Date object, or a string in
 \code{yyyy-mm-dd} format.}
+
+\item{datesdisabled}{Dates to disable. Supply a \link{Date} vector or character
+dates in \code{yyyy-mm-dd} format. Use \code{character(0)} to clear the list.}
 }
 \description{
 Change the value of a date input on the client

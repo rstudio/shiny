@@ -1455,12 +1455,13 @@
     // Given an array of unambiguous date strings and/or Date objects, disable
     // those dates on the datepicker. null/undefined entries are dropped.
     _setDatesDisabled(el, dates) {
-      if (!dates) {
-        (0, import_jquery10.default)(el).bsDatepicker("setDatesDisabled", []);
-        return;
+      const $el = (0, import_jquery10.default)(el);
+      const currentDate = $el.bsDatepicker("getUTCDate");
+      const parsedDates = (dates ?? []).map((date) => date == null ? null : this._newDate(date)).filter((date) => date !== null);
+      $el.bsDatepicker("setDatesDisabled", parsedDates);
+      if (currentDate && $el.bsDatepicker("getUTCDate")?.getTime() !== currentDate.getTime()) {
+        $el.bsDatepicker("setUTCDate", currentDate);
       }
-      const parsedDates = dates.map((date) => date == null ? null : this._newDate(date)).filter((date) => date !== null);
-      (0, import_jquery10.default)(el).bsDatepicker("setDatesDisabled", parsedDates);
     }
     // Given a date string of format yyyy-mm-dd, return a Date object with
     // that date at 12AM UTC.
@@ -1541,6 +1542,9 @@
       await updateLabel(data.label, this._getLabelNode(el));
       if (hasDefinedProperty(data, "min")) this._setMin($input[0], data.min);
       if (hasDefinedProperty(data, "max")) this._setMax($input[0], data.max);
+      if (hasDefinedProperty(data, "datesdisabled")) {
+        this._setDatesDisabled($input[0], data.datesdisabled);
+      }
       if (hasDefinedProperty(data, "value")) this.setValue(el, data.value);
       (0, import_jquery10.default)(el).trigger("change");
     }
@@ -1636,6 +1640,11 @@
       const $inputs = $el.find("input");
       const $startinput = $inputs.eq(0);
       const $endinput = $inputs.eq(1);
+      const disabledDates = $el.data("dates-disabled");
+      if (disabledDates !== void 0) {
+        this._setDatesDisabled($startinput[0], disabledDates);
+        this._setDatesDisabled($endinput[0], disabledDates);
+      }
       let start = $startinput.data("initial-date");
       let end = $endinput.data("initial-date");
       if (start === void 0 || start === null)

@@ -5939,16 +5939,44 @@ ${duplicateIdMsg}`;
 
   // srcts/src/shiny/modal.ts
   var import_jquery36 = __toESM(require_jquery());
+  var modalTransition;
+  function trackModalTransition(event) {
+    const modal = event.target;
+    if (!(modal instanceof HTMLElement) || modal.id !== "shiny-modal") return;
+    const completionEvent = event.type === "show.bs.modal" ? "shown.bs.modal" : "hidden.bs.modal";
+    modalTransition = new Promise((resolve) => {
+      const onComplete = () => resolve();
+      modal.addEventListener(completionEvent, onComplete, { once: true });
+      queueMicrotask(() => {
+        if (event.defaultPrevented) {
+          modal.removeEventListener(completionEvent, onComplete);
+          resolve();
+        }
+      });
+    });
+  }
   async function show({
     html = "",
     deps = []
   } = {}) {
     await renderDependenciesAsync(deps);
+    await modalTransition;
+    const previousModal = (0, import_jquery36.default)("#shiny-modal-wrapper #shiny-modal")[0];
+    const previousInstance = previousModal && window.bootstrap?.Modal?.getInstance?.(previousModal);
+    if (previousInstance) {
+      previousInstance.hide();
+      await modalTransition;
+      if (previousModal.isConnected && previousModal.classList.contains("show")) {
+        return;
+      }
+    }
     (0, import_jquery36.default)(".modal-backdrop").remove();
     let $modal = (0, import_jquery36.default)("#shiny-modal-wrapper");
     if ($modal.length === 0) {
       $modal = (0, import_jquery36.default)('<div id="shiny-modal-wrapper"></div>');
       (0, import_jquery36.default)(document.body).append($modal);
+      $modal[0].addEventListener("show.bs.modal", trackModalTransition);
+      $modal[0].addEventListener("hide.bs.modal", trackModalTransition);
       $modal.on("hidden.bs.modal", function(e4) {
         if (e4.target === (0, import_jquery36.default)("#shiny-modal")[0]) {
           shinyUnbindAll($modal);

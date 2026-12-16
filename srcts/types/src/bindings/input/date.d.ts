@@ -14,6 +14,7 @@ type DateReceiveMessageData = {
     min?: Date | null;
     max?: Date | null;
     value?: Date | null;
+    datesdisabled?: string[];
 };
 declare class DateInputBindingBase extends InputBinding {
     find(scope: HTMLElement): JQuery<HTMLElement>;

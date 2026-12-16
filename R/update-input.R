@@ -199,6 +199,8 @@ updateActionLink <- function(session = getDefaultReactiveDomain(), inputId, labe
 #'
 #' @template update-input
 #' @inheritParams dateInput
+#' @param datesdisabled Dates to disable. Supply a [Date] vector or character
+#'   dates in `yyyy-mm-dd` format. Use `character(0)` to clear the list.
 #'
 #' @seealso [dateInput()]
 #'
@@ -227,19 +229,23 @@ updateActionLink <- function(session = getDefaultReactiveDomain(), inputId, labe
 #' }
 #' @export
 updateDateInput <- function(session = getDefaultReactiveDomain(), inputId, label = NULL, value = NULL,
-                            min = NULL, max = NULL)
+                            min = NULL, max = NULL, datesdisabled = NULL)
 {
   validate_session_object(session)
 
   value <- dateYMD(value, "value")
   min   <- dateYMD(min, "min")
   max   <- dateYMD(max, "max")
+  datesdisabled <- if (!is.null(datesdisabled)) {
+    as.list(unname(dateYMD(datesdisabled, "datesdisabled")))
+  }
 
   message <- dropNulls(list(
     label = if (!is.null(label)) processDeps(label, session),
     value = value,
     min = min,
-    max = max
+    max = max,
+    datesdisabled = datesdisabled
   ))
   session$sendInputMessage(inputId, message)
 }

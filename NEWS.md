@@ -1,5 +1,10 @@
 # shiny (development version)
 
+## New features
+
+* `dateRangeInput()` and `updateDateInput()` now accept `datesdisabled` to
+  control which dates users can select (#3980).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

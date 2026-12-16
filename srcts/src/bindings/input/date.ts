@@ -30,6 +30,7 @@ type DateReceiveMessageData = {
   min?: Date | null;
   max?: Date | null;
   value?: Date | null;
+  datesdisabled?: string[];
 };
 
 class DateInputBindingBase extends InputBinding {
@@ -82,9 +83,7 @@ class DateInputBindingBase extends InputBinding {
     // Disabled dates always use yyyy-mm-dd format (like min-date and max-date
     // below), instead of bootstrap-datepicker's built-in support for
     // data-date-dates-disabled, which parses strings using the display format
-    // (#4281). This must run before setValue(): setDatesDisabled() calls
-    // update(), which re-parses the input's text with the display format and
-    // misreads 2-digit years (eternicode/bootstrap-datepicker#2010).
+    // (#4281).
     if ($input.data("dates-disabled") !== undefined) {
       this._setDatesDisabled($input[0], $input.data("dates-disabled"));
     }
@@ -203,16 +202,22 @@ class DateInputBindingBase extends InputBinding {
     el: HTMLElement,
     dates: Array<Date | string | null | undefined> | null,
   ): void {
-    if (!dates) {
-      $(el).bsDatepicker("setDatesDisabled", []);
-      return;
-    }
+    const $el = $(el);
+    const currentDate = $el.bsDatepicker("getUTCDate");
 
-    const parsedDates = dates
+    const parsedDates = (dates ?? [])
       .map((date) => (date == null ? null : this._newDate(date)))
       .filter((date): date is Date => date !== null);
 
-    $(el).bsDatepicker("setDatesDisabled", parsedDates);
+    $el.bsDatepicker("setDatesDisabled", parsedDates);
+
+    // The picker re-parses its display text, which can misread 2-digit years.
+    if (
+      currentDate &&
+      $el.bsDatepicker("getUTCDate")?.getTime() !== currentDate.getTime()
+    ) {
+      $el.bsDatepicker("setUTCDate", currentDate);
+    }
   }
   // Given a date string of format yyyy-mm-dd, return a Date object with
   // that date at 12AM UTC.
@@ -331,6 +336,10 @@ class DateInputBinding extends DateInputBindingBase {
     if (hasDefinedProperty(data, "min")) this._setMin($input[0], data.min!);
 
     if (hasDefinedProperty(data, "max")) this._setMax($input[0], data.max!);
+
+    if (hasDefinedProperty(data, "datesdisabled")) {
+      this._setDatesDisabled($input[0], data.datesdisabled!);
+    }
 
     // Must set value only after min and max have been set. If new value is
     // outside the bounds of the previous min/max, then the result will be a

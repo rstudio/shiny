@@ -27,6 +27,8 @@
 #'   `yyyy-mm-dd` format. If NULL (the default), will use the current
 #'   date in the client's time zone.
 #' @param separator String to display between the start and end input boxes.
+#' @param datesdisabled Dates to disable in both calendars. Supply a [Date]
+#'   vector or character dates in `yyyy-mm-dd` format.
 #'
 #' @family input elements
 #' @seealso [dateInput()], [updateDateRangeInput()]
@@ -78,12 +80,13 @@
 dateRangeInput <- function(inputId, label, start = NULL, end = NULL,
     min = NULL, max = NULL, format = "yyyy-mm-dd", startview = "month",
     weekstart = 0, language = "en", separator = " to ", width = NULL,
-    autoclose = TRUE) {
+    autoclose = TRUE, datesdisabled = NULL) {
 
   start <- dateYMD(start, "start")
   end   <- dateYMD(end, "end")
   min   <- dateYMD(min, "min")
   max   <- dateYMD(max, "max")
+  datesdisabled <- dateYMD(datesdisabled, "datesdisabled")
 
   restored <- restoreInput(id = inputId, default = list(start, end))
   start <- restored[[1]]
@@ -93,6 +96,7 @@ dateRangeInput <- function(inputId, label, start = NULL, end = NULL,
     div(id = inputId,
       class = "shiny-date-range-input form-group shiny-input-container",
       style = css(width = validateCssUnit(width)),
+      `data-dates-disabled` = if (!is.null(datesdisabled)) jsonlite::toJSON(datesdisabled),
 
       shinyInputLabel(inputId, label),
       # input-daterange class is needed for dropdown behavior

@@ -143,6 +143,12 @@ class DateRangeInputBinding extends DateInputBindingBase {
     const $startinput = $inputs.eq(0);
     const $endinput = $inputs.eq(1);
 
+    const disabledDates: string[] | undefined = $el.data("dates-disabled");
+    if (disabledDates !== undefined) {
+      this._setDatesDisabled($startinput[0], disabledDates);
+      this._setDatesDisabled($endinput[0], disabledDates);
+    }
+
     let start = $startinput.data("initial-date");
     let end = $endinput.data("initial-date");
 

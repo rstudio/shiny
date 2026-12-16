@@ -17,7 +17,8 @@ dateRangeInput(
   language = "en",
   separator = " to ",
   width = NULL,
-  autoclose = TRUE
+  autoclose = TRUE,
+  datesdisabled = NULL
 )
 }
 \arguments{
@@ -64,6 +65,9 @@ see \code{\link[=validateCssUnit]{validateCssUnit()}}.}
 
 \item{autoclose}{Whether or not to close the datepicker immediately when a
 date is selected.}
+
+\item{datesdisabled}{Dates to disable in both calendars. Supply a \link{Date}
+vector or character dates in \code{yyyy-mm-dd} format.}
 }
 \description{
 Creates a pair of text inputs which, when clicked on, bring up calendars that

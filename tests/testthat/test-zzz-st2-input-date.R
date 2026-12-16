@@ -50,3 +50,59 @@ test_that("dateInput() keeps its value and disables dates for any format", {
   expect_equal(unlist(disabled_days_in_next_month("yy_dd")), c("1", "2"))
   expect_length(disabled_days_in_next_month("yy_plain"), 0)
 })
+
+test_that("date ranges and date updates can disable specific dates", {
+  dates_app <- launch_test_app(function() {
+    library(shiny)
+
+    ui <- fluidPage(
+      dateInput("single", "Date", value = "2012-03-03", format = "mm/dd/yy",
+        datesdisabled = "2012-03-04"),
+      dateRangeInput("range", "Dates", start = "2012-03-03", end = "2012-03-19",
+        format = "dd/mm/yy", datesdisabled = as.Date(c("2012-03-05", "2012-03-07"))),
+      actionButton("disable", "Disable"),
+      actionButton("clear", "Clear")
+    )
+    server <- function(input, output, session) {
+      observeEvent(input$disable, {
+        updateDateInput(session, "single", datesdisabled = "2012-03-08")
+      })
+      observeEvent(input$clear, {
+        updateDateInput(session, "single", datesdisabled = character(0),
+          value = "2012-03-08")
+      })
+    }
+    shinyApp(ui, server)
+  })
+
+  disabled_days <- function(selector) {
+    dates_app$get_js(sprintf(
+      "(function() {
+        var $input = $(%s);
+        $input.bsDatepicker('show');
+        var days = $input.data('datepicker').picker.find('td.day.disabled')
+          .not('.old, .new').map(function() { return $(this).text(); }).get();
+        $input.bsDatepicker('hide');
+        return days;
+      })()", jsonlite::toJSON(selector, auto_unbox = TRUE)
+    ))
+  }
+
+  expect_equal(unlist(disabled_days("#single input")), "4")
+  expect_equal(unlist(disabled_days("#range input:first")), c("5", "7"))
+  expect_equal(unlist(disabled_days("#range input:last")), c("5", "7"))
+
+  dates_app$click("disable")
+  dates_app$wait_for_js(
+    "$('#single input').data('datepicker').o.datesDisabled[0]?.getUTCDate() === 8"
+  )
+  expect_equal(unlist(disabled_days("#single input")), "8")
+  expect_equal(dates_app$get_value(input = "single"), as.Date("2012-03-03"))
+
+  dates_app$click("clear")
+  dates_app$wait_for_js(
+    "$('#single input').data('datepicker').o.datesDisabled.length === 0"
+  )
+  expect_length(disabled_days("#single input"), 0)
+  expect_equal(dates_app$get_value(input = "single"), as.Date("2012-03-08"))
+})

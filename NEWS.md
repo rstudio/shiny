@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* `dateInput()` accepts `as.Date(NA)` as a blank starting value without a warning (#4149).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

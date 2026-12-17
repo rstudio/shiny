@@ -1,5 +1,13 @@
 # shiny (development version)
 
+## Bug fixes
+
+* After you restart R in RStudio on Posit Workbench, apps you run from the R
+  console no longer gray out right after loading. Shiny 1.16.0 refused the
+  app's own connection there, because restarting R cleared the server address
+  Shiny checks connections against. If Shiny still can't find that address,
+  its message now suggests refreshing the RStudio browser tab (#4519).
+
 * Continue rendering outputs in the same update after a JavaScript rendering
   error in an earlier output (#4368).
 

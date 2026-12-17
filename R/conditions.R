@@ -644,19 +644,10 @@ pruneStackTrace <- function(parents) {
 }
 
 dropTrivialFrames <- function(callnames) {
-  # Remove stop(), .handleSimpleError(), and h() calls from the end of
-  # the calls--they don't add any helpful information. But only remove
-  # the last *contiguous* block of them, and then, only if they are the
-  # last thing in the calls list.
+  # Remove the contiguous block of error-handling calls at the end.
   hideable <- callnames %in% c(".handleSimpleError", "h", "base$wrapOnFulfilled")
-  # What's the last that *didn't* match stop/.handleSimpleError/h?
-  lastGoodCall <- max(which(!hideable))
-  toRemove <- length(callnames) - lastGoodCall
-
-  c(
-    rep_len(TRUE, length(callnames) - toRemove),
-    rep_len(FALSE, toRemove)
-  )
+  lastGoodCall <- max(c(0L, which(!hideable)))
+  seq_along(callnames) <= lastGoodCall
 }
 
 dropTrivialTestFrames <- function(callnames) {
@@ -679,12 +670,8 @@ dropTrivialTestFrames <- function(callnames) {
 
   # Remove everything from inception to calling the test
   # It shouldn't matter how you get there, just that you're finally testing
-  toRemove <- max(which(hideable))
-
-  c(
-    rep_len(FALSE, toRemove),
-    rep_len(TRUE, length(callnames) - toRemove)
-  )
+  toRemove <- max(c(0L, which(hideable)))
+  seq_along(callnames) > toRemove
 }
 
 offsetSrcrefs <- function(calls, offset = TRUE) {

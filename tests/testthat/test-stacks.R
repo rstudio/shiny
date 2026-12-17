@@ -348,3 +348,31 @@ test_that("markRenderFunction preserves user frames outside reactive domain", {
   expect_true("userFunc" %in% df$call)
 })
 
+test_that("stack trace printing handles missing and hidden frames", {
+  withr::local_envvar(TESTTHAT_IS_SNAPSHOT = "true")
+
+  cond <- simpleError("original error")
+  expect_message(
+    printStackTrace(cond, full = FALSE),
+    "[No stack trace available]",
+    fixed = TRUE
+  )
+
+  conditionStackTrace(cond) <- structure(
+    list(quote(.handleSimpleError()), quote(h())),
+    parents = c(0L, 1L)
+  )
+  expect_message(
+    printStackTrace(cond, full = FALSE),
+    "[No stack trace available]",
+    fixed = TRUE
+  )
+
+  conditionStackTrace(cond) <- structure(
+    list(quote(user_code()), quote(h())),
+    parents = c(0L, 1L)
+  )
+  trace <- capture.output(printStackTrace(cond, full = FALSE), type = "message")
+  expect_match(trace, "user_code", fixed = TRUE)
+  expect_false(any(grepl(": h", trace, fixed = TRUE)))
+})

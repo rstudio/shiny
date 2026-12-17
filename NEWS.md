@@ -2,6 +2,10 @@
 
 ## Bug fixes
 
+* Shiny outputs inside an element with an explicit `aria-live` attribute now
+  inherit that live region setting. Standalone outputs still default to polite
+  announcements.
+
 * After you restart R in RStudio on Posit Workbench, apps you run from the R
   console no longer gray out right after loading. Shiny 1.16.0 refused the
   app's own connection there, because restarting R cleared the server address

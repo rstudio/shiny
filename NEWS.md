@@ -2,7 +2,7 @@
 
 ## Documentation
 
-* Clarified that the viewer may enforce a minimum dialog size in `dialogViewer()`.
+* Clarified that the viewer may enforce a minimum dialog size in `dialogViewer()` (#4530).
 
 ## Bug fixes
 

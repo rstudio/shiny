@@ -6,9 +6,7 @@ about : Report a bug in Shiny.
 <!--
 This issue tracker is for bugs and feature requests in the Shiny package. If you're having trouble with Shiny Server or a related package, please file an issue in the appropriate repository. 
 
-If you're having trouble with shinyapps.io, and you have a paid account (Starter, Basic, Standard, or Pro), please file a support ticket via https://support.rstudio.com. If you have a Free account, please post to the RStudio Community with the shinyappsio tag: https://community.rstudio.com/tags/shinyappsio.
-
-Finally, if you are an RStudio customer and are having trouble with one of our Pro products, get in touch with our support team at support@rstudio.com.
+If you're having trouble with hosting your app on Posit Connect Cloud or Posit Connect, please contact Posit support (https://support.posit.co) or post on the Posit Community forum (https://forum.posit.co).
 
 Before you file an issue, please upgrade to the latest version of Shiny from CRAN and confirm that the problem persists.
 

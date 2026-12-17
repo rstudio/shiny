@@ -1,6 +1,15 @@
 # shiny (development version)
 
-* The `stopApp()` documentation now explains that it disconnects all user sessions connected to the running app instance (#4353).
+## Bug fixes
+
+* After you restart R in RStudio on Posit Workbench, apps you run from the R
+  console no longer gray out right after loading. Shiny 1.16.0 refused the
+  app's own connection there, because restarting R cleared the server address
+  Shiny checks connections against. If Shiny still can't find that address,
+  its message now suggests refreshing the RStudio browser tab (#4519).
+
+* The `stopApp()` documentation now explains that it disconnects all user
+  sessions connected to the running app instance (#4353).
 
 # shiny 1.16.0
 
@@ -17,9 +26,9 @@
   environment variable (comma-separated). To log such connections instead of
   refusing them, set the `SHINY_WEBSOCKET_CHECK_ORIGIN` environment variable
   to `"warn"`; to turn the check off, set it to `"off"`. Apps hosted on Posit
-  products (Posit Connect, Posit Workbench, Posit Cloud, and shinyapps.io)
-  are not affected. Previewing an app in Positron in a browser (outside Posit
-  Workbench) requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).
+  Connect Cloud, Posit Connect, and Posit Workbench are not affected.
+  Previewing an app in Positron in a browser (outside Posit Workbench)
+  requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).
 
 * Busy indicators (`useBusyIndicators()`) are now on by default: an output
   shows a spinner while it recalculates, and a thin bar pulses at the top of
@@ -40,7 +49,7 @@
 
 ## Improvements
 
-* On Posit Connect and shinyapps.io, download links, file uploads, and
+* On Posit Connect Cloud and Posit Connect, download links, file uploads, and
   server-side data for tables and selectize inputs now only work for the
   logged-in user who owns the session. Another logged-in user who gets hold of
   one of these links (for example, a copied download URL) can no longer use it

@@ -5845,7 +5845,9 @@ ${duplicateIdMsg}`;
         await shinyAppBindOutput(id, bindingAdapter);
         $el.data("shiny-output-binding", bindingAdapter);
         $el.addClass("shiny-bound-output");
-        if (!$el.attr("aria-live")) $el.attr("aria-live", "polite");
+        if (!el.closest("[aria-live]")) {
+          $el.attr("aria-live", "polite");
+        }
         if (outputIsRecalculating(id)) {
           bindingAdapter.showProgress(true);
         }

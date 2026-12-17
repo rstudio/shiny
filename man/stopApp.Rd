@@ -16,3 +16,7 @@ Stops the currently running Shiny app, returning control to the caller of
 counterpart of \code{\link[=startApp]{startApp()}} — it is the counterpart of \code{\link[=runApp]{runApp()}},
 controlling its return value via \code{returnValue}.
 }
+\details{
+Calling \code{stopApp()} disconnects all user sessions connected to the running
+app instance.
+}

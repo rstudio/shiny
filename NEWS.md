@@ -8,6 +8,9 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* Continue rendering outputs in the same update after a JavaScript rendering
+  error in an earlier output (#4368).
+
 # shiny 1.16.0
 
 ## Changes

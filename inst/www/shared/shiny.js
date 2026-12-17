@@ -6890,7 +6890,12 @@ ${duplicateIdMsg}`;
         this._updateProgress();
         for (const key in message) {
           if (hasOwnProperty(message, key)) {
-            await this.receiveOutput(key, message[key]);
+            try {
+              await this.receiveOutput(key, message[key]);
+            } catch (e4) {
+              showErrorInClientConsole(e4);
+              console.error(e4);
+            }
           }
         }
       });

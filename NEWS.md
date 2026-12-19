@@ -1,5 +1,10 @@
 # shiny (development version)
 
+## Improvements
+
+* Server-side selectize searches can stop once enough choices match to fill
+  the menu (thanks @greglum).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

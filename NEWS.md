@@ -1,7 +1,5 @@
 # shiny (development version)
 
-* `dateInput()` accepts `as.Date(NA)` as a blank starting value without a warning (#4149).
-
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R
@@ -9,6 +7,8 @@
   app's own connection there, because restarting R cleared the server address
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
+
+* Fixed #4149: `dateInput(value = as.Date(NA))` no longer warns that it couldn't coerce `value` to a date string. The input still starts empty (#4516).
 
 # shiny 1.16.0
 

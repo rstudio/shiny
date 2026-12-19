@@ -6,6 +6,7 @@ type NumberReceiveMessageData = {
     min?: string | null;
     max?: string | null;
     step?: string | null;
+    placeholder?: string | null;
 };
 declare class NumberInputBinding extends TextInputBindingBase {
     find(scope: HTMLElement): JQuery<HTMLElement>;
@@ -19,6 +20,7 @@ declare class NumberInputBinding extends TextInputBindingBase {
         min: number;
         max: number;
         step: number;
+        placeholder: string;
     };
 }
 export { NumberInputBinding };

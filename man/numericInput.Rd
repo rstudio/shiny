@@ -12,6 +12,7 @@ numericInput(
   max = NA,
   step = NA,
   width = NULL,
+  placeholder = NULL,
   ...,
   updateOn = c("change", "blur")
 )
@@ -31,6 +32,9 @@ numericInput(
 
 \item{width}{The width of the input, e.g. \code{'400px'}, or \code{'100\%'};
 see \code{\link[=validateCssUnit]{validateCssUnit()}}.}
+
+\item{placeholder}{A character string giving the user a hint as to what can
+be entered into the control.}
 
 \item{...}{Ignored, included to require named arguments and for future
 feature expansion.}

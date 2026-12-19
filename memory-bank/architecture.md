@@ -81,6 +81,18 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   `sessionHandler`, the app handler, `www/`, resource paths and reactlog) and
   `ws`. Each websocket gets a `ShinySession$new(ws)`, which is registered in
   `appsByToken`. `ws$onClose` calls `shinysession$wsClosed()`.
+- **WebSocket Origin check:** `HandlerManager$createHttpuvApp()`
+  (`R/middleware.R`) runs `wsHandshakeOriginAction()`
+  (`R/websocket-origin.R`) on every upgrade request: in `onHeaders` (403) and
+  again in `onWSOpen` (close), because httpuv completes the upgrade even
+  after `onHeaders` has responded. A handshake is rejected when its `Origin`
+  matches none of `Host`, the first `X-Forwarded-Host` entry,
+  `RS_SERVER_URL`, or `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.
+  `SHINY_WEBSOCKET_CHECK_ORIGIN` (`enforce`, the default; `warn`; `off`) sets
+  the mode. A handshake with no `Origin` is always allowed, and Posit Connect
+  and Posit Connect Cloud depend on that: their SockJS proxies dial the app
+  without one. py-shiny
+  reads the same environment variables, so change the two together.
 - **Client to server:** `decodeMessage()` parses JSON. A binary frame starts
   with the `0x01020202` signature, followed by length-prefixed parts: JSON
   first, then blobs. `applyInputHandlers()` turns `"id:type"` names into
@@ -94,6 +106,17 @@ Implementation: `R/server.R`, `R/shiny.R` (`ShinySession`), `R/runapp.R`,
   - A `method` that is not a single string is rejected with an error (logged
     by `withLogErrors()`) before the `switch()`, which would otherwise pick a
     branch by position for a number (`1` reruns `init`).
+- **Trusting `datapath`:** app code opens `input$<id>$datapath`, so a
+  `datapath` must only ever be a path the server wrote. Uploads set the input
+  in `@uploadEnd`, not through `manageInputs()`. But any client can send any
+  JSON for any input id, so `FileUploadContext` records every file the session
+  writes (uploads in `fileBegin()`, and copies made by the `shiny.file`
+  handler on bookmark restore). `owns()` is an exact string match; don't call
+  `normalizePath()` on a client path, since on Windows a UNC path connects to
+  that host. Before setting anything, `manageInputs()` (`checkFileDatapaths()`)
+  rejects a value whose top-level `datapath` elements aren't all owned. It
+  runs after input handlers, since `shiny.password` passes values through
+  unchanged. `serializerFileInput()` also only copies owned files.
 - **Inputs are cycle-gated:** `manageInputs()` goes through
   `cycleStartAction()`. It applies immediately only when `busyCount == 0`.
   Otherwise `decrementBusyCount()` reaching 0 schedules `startCycle()` through
@@ -206,6 +229,10 @@ JS side, in `srcts/src/bindings/`:
   (registration order in `_init()`).
 - `ShinyClass` (`srcts/src/shiny/index.ts`) becomes `window.Shiny` in
   `srcts/src/initialize/index.ts`.
+- **Output progress (`.recalculating`):** a state machine in
+  `srcts/src/shiny/outputProgress.ts` decides which outputs carry the class.
+  Outputs present at `init` are marked until the server's first flush; later
+  ones wait for the server to mention them. See the diagram there.
 
 ## Async: Promises, ExtendedTask, bindCache, bindEvent
 

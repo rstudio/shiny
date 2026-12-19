@@ -60,6 +60,20 @@ safeFromJSON <- function(txt, ...) {
   jsonlite::fromJSON(txt, ...)
 }
 
+# Hosting proxies (e.g. Posit Connect) send JSON like
+# `{"user": "alice", "groups": ["admins"]}`.
+parseShinyServerCredentials <- function(req) {
+  header <- req$HTTP_SHINY_SERVER_CREDENTIALS
+  if (is.null(header)) {
+    return(NULL)
+  }
+  creds <- tryCatch(safeFromJSON(header), error = function(e) NULL)
+  if (!is.list(creds)) {
+    return(NULL)
+  }
+  creds
+}
+
 # Call the workerId func with no args to get the worker id, and with an arg to
 # set it.
 #
@@ -238,7 +252,7 @@ workerId <- local({
 #' }
 #' \item{user}{
 #'   User's log-in information. Useful for identifying users on hosted platforms
-#'   such as RStudio Connect and Shiny Server.
+#'   such as Posit Connect Cloud, Posit Connect, and Shiny Server.
 #' }
 #' \item{groups}{
 #'   The `user`'s relevant group information. Useful for determining what
@@ -523,12 +537,16 @@ ShinySession <- R6Class(
     # There are some private items with a leading "."; except for the dot, these
     # items share a name with a public item.
     websocket = 'ANY',
+    # Unlike `session$user`, apps can't reassign this.
+    proxyUser = NULL,
     invalidatedOutputValues = 'Map',
     invalidatedOutputErrors = 'Map',
     inputMessageQueue = 'fastqueue',     # A list of inputMessages to send when flushed
     cycleStartActionQueue = 'fastqueue', # A list of actions to perform to start a cycle
     .outputs = list(),          # Keeps track of all the output observer objects
     .outputOptions = list(),     # Options for each of the output observer objects
+    # Must start non-empty so the first round always ends with a flush message,
+    # which the browser relies on (see markInitial() in outputProgress.ts).
     progressKeys = 'character',
     showcase   = FALSE,
     fileUploadContext = 'FileUploadContext',
@@ -585,6 +603,31 @@ ShinySession <- R6Class(
            gsub('(?m)base64,[a-zA-Z0-9+/=]+','[base64 data]',json,perl=TRUE))
       private$websocket$send(json)
     },
+    # A file input's `datapath` is only set by the server (`@uploadEnd`, or the
+    # "shiny.file" input handler on bookmark restore, which records the files it
+    # copies). A client value naming any other path could point app code at any
+    # server file. This runs after input handlers, so a value can't slip past it
+    # under a type whose handler passes values through unchanged.
+    checkFileDatapaths = function(data) {
+      for (name in names(data)) {
+        val <- data[[name]]
+        # e.g. a "shiny.symbol" value; clients only send lists and vectors
+        if (!is.list(val) && !is.atomic(val)) next
+        # A named list (e.g. a data frame) or a named vector (a list of lists,
+        # flattened by `applyInputHandler()`) with any `datapath` element
+        # (or `datapath_`, etc., which `$` partially matches)
+        paths <- unlist(val[grepl("^datapath", names(val))], use.names = FALSE)
+        paths <- paths[!is.na(paths)]
+        if (!all(private$fileUploadContext$owns(paths))) {
+          stop(
+            "Input '", name, "' sent a `datapath` that this session didn't ",
+            "write. A value with a `datapath` element is treated as uploaded ",
+            "file info, so its paths must come from the server. If this is a ",
+            "custom input, rename its `datapath` element."
+          )
+        }
+      }
+    },
     sendMessage = function(...) {
       # This function is a wrapper for $write
       msg <- list(...)
@@ -634,6 +677,17 @@ ShinySession <- R6Class(
 
       # Clear file upload directories, if present
       self$onSessionEnded(private$fileUploadContext$rmUploadDirs)
+    },
+
+    requestFromSessionUser = function(req) {
+      if (is.null(private$proxyUser)) {
+        return(TRUE)
+      }
+      # Shiny Server Pro only sends credentials with the websocket.
+      if (is.null(req$HTTP_SHINY_SERVER_CREDENTIALS)) {
+        return(TRUE)
+      }
+      identical(parseShinyServerCredentials(req)$user, private$proxyUser)
     },
 
     # Modules (scopes) call this to register a function that returns a vector
@@ -1018,13 +1072,10 @@ ShinySession <- R6Class(
 
       private$registerSessionEndCallbacks()
 
-      if (!is.null(websocket$request$HTTP_SHINY_SERVER_CREDENTIALS)) {
-        try({
-          creds <- safeFromJSON(websocket$request$HTTP_SHINY_SERVER_CREDENTIALS)
-          self$user <- creds$user
-          self$groups <- creds$groups
-        }, silent=FALSE)
-      }
+      creds <- parseShinyServerCredentials(websocket$request)
+      self$user <- creds$user
+      self$groups <- creds$groups
+      private$proxyUser <- creds$user
 
       # session$request should throw an error if httpuv doesn't have
       # websocket$request, but don't throw it until a caller actually
@@ -2269,14 +2320,25 @@ ShinySession <- R6Class(
       fileData <- private$fileUploadContext$getUploadOperation(jobId)$finish()
       private$.input$set(inputId, fileData)
 
-      setSerializer(inputId, serializerFileInput)
+      owns <- private$fileUploadContext$owns
+      setSerializer(inputId, function(value, stateDir = NULL) {
+        serializerFileInput(value, stateDir, owns = owns)
+      })
       snapshotPreprocessInput(inputId, snapshotPreprocessorFileInput)
 
       invisible()
     },
+    `@fileUploadContext` = function() {
+      private$fileUploadContext
+    },
     # Provides a mechanism for handling direct HTTP requests that are posted
     # to the session (rather than going through the websocket)
     handleRequest = function(req) {
+      # NULL (a 404) so a refusal looks like an unknown session token.
+      if (!private$requestFromSessionUser(req)) {
+        return(NULL)
+      }
+
       # TODO: Turn off caching for the response
       subpath <- req$PATH_INFO
 
@@ -2481,6 +2543,7 @@ ShinySession <- R6Class(
     # for Shiny v1.1 (see the call site for more details).
     manageInputs = function(data, now = FALSE) {
       force(data)
+      private$checkFileDatapaths(data)
       doManageInputs <- function() {
         private$inputReceivedCallbacks$invoke(data)
 

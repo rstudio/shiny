@@ -22,10 +22,16 @@ serializerDefault <- function(value, stateDir) {
 }
 
 
-serializerFileInput <- function(value, stateDir = NULL) {
+# `owns` is the session's `FileUploadContext$owns`; only files the session wrote
+# are copied, so a value that points elsewhere can't copy other server files.
+serializerFileInput <- function(value, stateDir = NULL, owns) {
   # File inputs can be serialized only if there's a stateDir
   if (is.null(stateDir)) {
     return(serializerUnserializable())
+  }
+
+  if (!all(owns(value$datapath))) {
+    stop("A file input has a `datapath` that this session didn't write.")
   }
 
   # value is a data frame. When persisting files, we need to copy the file to

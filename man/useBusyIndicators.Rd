@@ -23,16 +23,34 @@ Busy indicators provide a visual cue to users when the server is busy
 calculating outputs or otherwise performing tasks (e.g., producing
 downloads). When enabled, a spinner is shown on each
 calculating/recalculating output, and a pulsing banner is shown at the top of
-the page when the app is otherwise busy. Busy indication is enabled by
-default for UI created with \pkg{bslib}, but must be enabled otherwise. To
-enable/disable, include the result of this function in anywhere in the app's
-UI.
+the page when the app is otherwise busy.
+
+Busy indicators are on by default. To turn them off, include this anywhere
+in the app's UI:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{useBusyIndicators(spinners = FALSE, pulse = FALSE)
+}\if{html}{\out{</div>}}
+
+To turn off just the spinners or just the pulse, set only that argument to
+\code{FALSE}.
 }
 \details{
 When both \code{spinners} and \code{pulse} are set to \code{TRUE}, the pulse is
 automatically disabled when spinner(s) are active. When both \code{spinners} and
 \code{pulse} are set to \code{FALSE}, no busy indication is shown (other than the
 graying out of recalculating outputs).
+
+Apps whose UI is a hand-written \code{www/index.html} file don't get busy
+indicators by default, since that file doesn't include Shiny's page
+dependencies. To turn them on, add the \code{data-shiny-busy-spinners} and/or
+\code{data-shiny-busy-pulse} attributes to the \verb{<html>} tag, and load the
+stylesheet in the \verb{<head>}:
+
+\if{html}{\out{<div class="sourceCode html">}}\preformatted{<html data-shiny-busy-spinners data-shiny-busy-pulse>
+<head>
+  <link rel="stylesheet" href="shared/busy-indicators/busy-indicators.css">
+  ...
+}\if{html}{\out{</div>}}
 }
 \examples{
 \dontshow{if (rlang::is_interactive()) withAutoprint(\{ # examplesIf}
@@ -40,7 +58,8 @@ graying out of recalculating outputs).
 library(bslib)
 
 ui <- page_fillable(
-  useBusyIndicators(),
+  # Busy indicators are on by default; keep the pulse but drop the spinners
+  useBusyIndicators(spinners = FALSE),
   card(
     card_header(
       "A plot",

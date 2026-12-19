@@ -162,6 +162,7 @@ makeExtraMethods <- function() {
     "showProgress",
     "updateQueryString"
   ), makeErrors(
+    `@fileUploadContext` = "for internal use only",
     `@uploadEnd` = "for internal use only",
     `@uploadInit` = "for internal use only",
     createBookmarkObservers = "for internal use only",

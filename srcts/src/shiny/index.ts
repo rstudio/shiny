@@ -396,6 +396,8 @@ class ShinyClass {
 
       const hidden = !isVisible(el);
 
+      // Lets the busy indicator CSS ignore outputs the user can't see
+      el.classList.toggle("shiny-output-hidden", hidden);
       if (hidden) {
         visibleOutputs.delete(id);
       } else {

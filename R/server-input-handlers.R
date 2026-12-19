@@ -214,10 +214,17 @@ on_load({
     val$datapath <- file.path(newdir, val$datapath)
     file.copy(oldfile, val$datapath)
 
+    # Record the copies as files this session wrote, so the session accepts
+    # this value and a restored session can be bookmarked again.
+    uploadContext <- shinysession$`@fileUploadContext`()
+    uploadContext$addOwnedPaths(val$datapath)
+
     # Need to mark this input value with the correct serializer. When a file is
     # uploaded the usual way (instead of being restored), this occurs in
     # session$`@uploadEnd`.
-    setSerializer(name, serializerFileInput)
+    setSerializer(name, function(value, stateDir = NULL) {
+      serializerFileInput(value, stateDir, owns = uploadContext$owns)
+    })
 
     snapshotPreprocessInput(name, snapshotPreprocessorFileInput)
 

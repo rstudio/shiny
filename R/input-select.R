@@ -143,25 +143,23 @@ selectOptions <- function(choices, selected = NULL, inputId, perfWarning = FALSE
       call. = FALSE)
   }
 
-  html <- mapply(choices, names(choices), FUN = function(choice, label) {
-    if (is.list(choice)) {
-      # If sub-list, create an optgroup and recurse into the sublist
-      sprintf(
-        '<optgroup label="%s">\n%s\n</optgroup>',
-        htmlEscape(label, TRUE),
-        selectOptions(choice, selected, inputId, perfWarning)
-      )
+  groups <- vapply(choices, is.list, logical(1))
+  html <- character(length(choices))
+  values <- as.character(choices[!groups])
+  html[!groups] <- sprintf(
+    '<option value="%s"%s>%s</option>',
+    htmlEscape(values, TRUE),
+    ifelse(values %in% selected, ' selected', ''),
+    htmlEscape(names(choices)[!groups])
+  )
 
-    } else {
-      # If single item, just return option string
-      sprintf(
-        '<option value="%s"%s>%s</option>',
-        htmlEscape(choice, TRUE),
-        if (choice %in% selected) ' selected' else '',
-        htmlEscape(label)
-      )
-    }
-  })
+  for (i in which(groups)) {
+    html[i] <- sprintf(
+      '<optgroup label="%s">\n%s\n</optgroup>',
+      htmlEscape(names(choices)[i], TRUE),
+      selectOptions(choices[[i]], selected, inputId, perfWarning)
+    )
+  }
 
   HTML(paste(html, collapse = '\n'))
 }

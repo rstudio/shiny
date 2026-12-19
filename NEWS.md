@@ -1,5 +1,10 @@
 # shiny (development version)
 
+## Improvements
+
+* `selectInput()` and `updateSelectInput()` generate HTML faster for long
+  lists of ungrouped choices (thanks @greglum).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

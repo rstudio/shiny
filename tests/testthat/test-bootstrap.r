@@ -222,6 +222,20 @@ test_that("selectOptions returns correct HTML", {
     selectOptions(choicesWithNames(list(A="a", B="b")), "a"),
     HTML("<option value=\"a\" selected>A</option>\n<option value=\"b\">B</option>")
   )
+  # Duplicate values on either side of an optgroup are both selected.
+  choices <- list("A&B" = 'a"b', Group = c("x", "y"), "C" = 'a"b')
+  expect_identical(
+    selectOptions(choicesWithNames(choices), 'a"b'),
+    HTML(paste(
+      '<option value="a&quot;b" selected>A&amp;B</option>',
+      '<optgroup label="Group">',
+      '<option value="x">x</option>',
+      '<option value="y">y</option>',
+      '</optgroup>',
+      '<option value="a&quot;b" selected>C</option>',
+      sep = "\n"
+    ))
+  )
   # Two selected, with optgroup
   expect_identical(
     selectOptions(choicesWithNames(list("a", B=list("c", D="d"))), c("a", "d")),

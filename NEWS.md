@@ -2,6 +2,8 @@
 
 ## Bug fixes
 
+* When several inputs change at once, such as from `Shiny.setInputValue()` calls in a loop, Shiny now sends them to the server in one message. Before, it also sent one empty message per extra input, each of which made the server run a full update cycle. (thanks @LeonidasZhak, #4436, #4438)
+
 * After you restart R in RStudio on Posit Workbench, apps you run from the R
   console no longer gray out right after loading. Shiny 1.16.0 refused the
   app's own connection there, because restarting R cleared the server address

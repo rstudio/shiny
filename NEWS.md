@@ -9,7 +9,7 @@
   its message now suggests refreshing the RStudio browser tab (#4519).
 
 * Hidden tabs now suspend `renderUI()` outputs inside containers styled
-  with `display: contents` (#4406).
+  with `display: contents` (#4534).
 
 # shiny 1.16.0
 

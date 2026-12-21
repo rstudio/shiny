@@ -1,5 +1,9 @@
 # shiny 1.16.1
 
+## Documentation
+
+* Clarified that the viewer may enforce a minimum dialog size in `dialogViewer()` (#4530).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

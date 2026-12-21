@@ -95,8 +95,8 @@ Selectize.define("selectize-plugin-a11y", function (options) {
         "aria-atomic": "true"
       });
     },
-    setStyles: function () {
-      this.$region.css({
+    setStyles: function ($region) {
+      $region.css({
         position: "absolute",
         width: "1px",
         height: "1px",
@@ -108,7 +108,7 @@ Selectize.define("selectize-plugin-a11y", function (options) {
     init: function () {
       this.$region = $("<div>");
       this.setAttributes();
-      this.setStyles();
+      this.setStyles(this.$region);
       $("body").append(this.$region);
       this.domListener();
     }
@@ -169,6 +169,25 @@ Selectize.define("selectize-plugin-a11y", function (options) {
         id: listboxId
       });
       self.accessibility.liveRegion.init();
+
+      self.accessibility.$selectionStatus = $();
+      if (self.settings.mode === "multi") {
+        // Keep selection confirmation separate from option navigation.
+        var $selectionStatus = $("<div>").attr({
+          role: "status",
+          "aria-live": "polite",
+          "aria-atomic": "true"
+        });
+        self.accessibility.liveRegion.setStyles($selectionStatus);
+        $("body").append($selectionStatus);
+        self.accessibility.$selectionStatus = $selectionStatus;
+        self.on("item_add", function (value) {
+          if (self.isFocused) {
+            var label = self.options[value][self.settings.labelField];
+            $selectionStatus.text("Selected " + label);
+          }
+        });
+      }
     };
   })();
 
@@ -176,6 +195,7 @@ Selectize.define("selectize-plugin-a11y", function (options) {
     var original = self.destroy;
     return function () {
       self.accessibility.liveRegion.$region.remove();
+      self.accessibility.$selectionStatus.remove();
       return original.apply(this, arguments);
     };
   })();

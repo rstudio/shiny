@@ -629,15 +629,8 @@
         });
         $link.attr("href", href);
         $link.one("load", () => {
-          const $dummyEl = (0, import_jquery5.default)("<div>").css("transition", "0.1s all").css("position", "absolute").css("top", "-1000px").css("left", "0");
-          $dummyEl.one("transitionend", () => {
-            $dummyEl.remove();
-            oldLinks.remove();
-            sendOutputInfoFns.transitioned();
-          });
-          (0, import_jquery5.default)(document.body).append($dummyEl);
-          const color = "#" + Math.floor(Math.random() * 16777215).toString(16);
-          setTimeout(() => $dummyEl.css("color", color), 10);
+          oldLinks.remove();
+          sendOutputInfoFns.transitioned();
         });
         if (oldLinks.length) {
           oldLinks.last().after(link);

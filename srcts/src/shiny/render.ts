@@ -328,50 +328,11 @@ function addStylesheetsAndRestyle(links: HTMLLinkElement[]): void {
         });
       $link.attr("href", href);
 
-      // This part is a bit tricky. The link's onload callback will be
-      // invoked after the file is loaded, but it can be _before_ the
-      // styles are actually applied. The amount of time it takes for the
-      // style to be applied is not predictable. We need to make sure the
-      // styles are applied before we send updated size/style information
-      // to the server.
-      //
-      // We do this by adding _another_ link, with CSS content
-      // base64-encoded and inlined into the href. We also add a dummy DOM
-      // element that the CSS applies to. The dummy CSS includes a
-      // transition, and when the `transitionend` event happens, we call
-      // sendOutputInfoFns.transitioned() and remove the old sheet. We also remove the
-      // dummy DOM element and dummy CSS content.
-      //
-      // The reason this works is because (we assume) that if multiple
-      // <link> tags are added, they will be applied in the same order
-      // that they are loaded. This seems to be true in the browsers we
-      // have tested.
-      //
-      // Because it is common for multiple stylesheets to arrive close
-      // together, but not on exactly the same tick, we call
-      // sendOutputInfoFns.transitioned(), which is debounced. Otherwise, it can result in
-      // the same plot being redrawn multiple times with different
-      // styling.
       $link.one("load", () => {
-        const $dummyEl = $("<div>")
-          .css("transition", "0.1s all")
-          .css("position", "absolute")
-          .css("top", "-1000px")
-          .css("left", "0");
-
-        $dummyEl.one("transitionend", () => {
-          $dummyEl.remove();
-          oldLinks.remove();
-          sendOutputInfoFns.transitioned();
-        });
-        $(document.body).append($dummyEl);
-
-        // To ensure a transition actually happens, change the inline style _after_
-        // the DOM element has been added, and also use a new random color each time
-        // to prevent any potential caching done by the browser
-        const color = "#" + Math.floor(Math.random() * 16777215).toString(16);
-
-        setTimeout(() => $dummyEl.css("color", color), 10);
+        oldLinks.remove();
+        // The debounced update lets the browser apply the styles before
+        // reporting output sizes and styles to the server.
+        sendOutputInfoFns.transitioned();
       });
 
       // Preserve the cascade position, including when an earlier replacement

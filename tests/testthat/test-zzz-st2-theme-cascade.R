@@ -8,7 +8,11 @@ test_that("switching themes keeps app overrides after Bootstrap", {
     shinyApp(
       bslib::page_fillable(
         theme = light,
-        tags$head(tags$style(id = "custom-padding", ".btn { --bs-btn-padding-x: 37px; }")),
+        tags$head(
+          tags$style(id = "custom-padding", ".btn { --bs-btn-padding-x: 37px; }"),
+          # An app can disable transitions and still switch themes.
+          tags$style("div { transition: none !important; }")
+        ),
         checkboxInput("dark", "Dark mode"),
         actionButton("sizing", "Button with custom padding"),
         actionButton("rapid", "Switch themes twice")

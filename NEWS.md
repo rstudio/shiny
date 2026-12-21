@@ -3,7 +3,7 @@
 ## Bug fixes
 
 * Multiselect Selectize inputs now announce newly selected choices to screen
-  readers (#3018).
+  readers (#4538).
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R
   console no longer gray out right after loading. Shiny 1.16.0 refused the

@@ -25,7 +25,9 @@ a \code{www} directory that contains the file \code{index.html}.
 expression that produces a Shiny app object.
 \item A list with \code{ui} and \code{server} components.
 \item A Shiny app object created by \code{\link[=shinyApp]{shinyApp()}}.
-}}
+}
+See \code{\link[=addResourcePath]{addResourcePath()}} for how Shiny serves static files from different
+application formats.}
 
 \item{port}{The TCP port that the application should listen on. If the
 \code{port} is not specified, and the \code{shiny.port} option is set (with

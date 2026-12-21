@@ -9,13 +9,15 @@
 #'
 #' Shiny provides two ways of serving static files (i.e., resources):
 #'
-#' 1. Static files under the `www/` directory are automatically made available
-#' under a request path that begins with `/`.
-#' 2. `addResourcePath()` makes static files in a `directoryPath` available
-#' under a request path that begins with `prefix`.
+#' 1. When Shiny loads an app from a directory or an `.R` file, it serves
+#'    files in that app's `www/` directory relative to the app URL. For
+#'    example, use `src = "logo.png"` to reference `www/logo.png`.
+#' 2. `addResourcePath()` makes files in `directoryPath` available at the
+#'    given URL prefix. Package authors can use it to serve supporting
+#'    JavaScript and CSS files.
 #'
-#' The second approach is primarily intended for package authors to make
-#' supporting JavaScript/CSS files available to their components.
+#' If you pass a [shinyApp()] object or a list of UI and server components
+#' directly to [runApp()], use `addResourcePath()` to publish its static files.
 #'
 #' Tools for managing static resources published by Shiny's web server:
 #'  * `addResourcePath()` adds a directory of static resources.

@@ -19,6 +19,8 @@
 #'   \item A list with `ui` and `server` components.
 #'   \item A Shiny app object created by [shinyApp()].
 #'   }
+#'   See [addResourcePath()] for how Shiny serves static files from different
+#'   application formats.
 #' @param port The TCP port that the application should listen on. If the
 #'   `port` is not specified, and the `shiny.port` option is set (with
 #'   `options(shiny.port = XX)`), then that port will be used. Otherwise,

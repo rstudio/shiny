@@ -29,14 +29,16 @@ supporting JavaScript/CSS files available to their components.
 \details{
 Shiny provides two ways of serving static files (i.e., resources):
 \enumerate{
-\item Static files under the \verb{www/} directory are automatically made available
-under a request path that begins with \code{/}.
-\item \code{addResourcePath()} makes static files in a \code{directoryPath} available
-under a request path that begins with \code{prefix}.
+\item When Shiny loads an app from a directory or an \code{.R} file, it serves
+files in that app's \verb{www/} directory relative to the app URL. For
+example, use \code{src = "logo.png"} to reference \code{www/logo.png}.
+\item \code{addResourcePath()} makes files in \code{directoryPath} available at the
+given URL prefix. Package authors can use it to serve supporting
+JavaScript and CSS files.
 }
 
-The second approach is primarily intended for package authors to make
-supporting JavaScript/CSS files available to their components.
+If you pass a \code{\link[=shinyApp]{shinyApp()}} object or a list of UI and server components
+directly to \code{\link[=runApp]{runApp()}}, use \code{addResourcePath()} to publish its static files.
 
 Tools for managing static resources published by Shiny's web server:
 \itemize{

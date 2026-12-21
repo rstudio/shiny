@@ -120,11 +120,9 @@ so install it alongside bslib.
 
 ## Static assets
 
-Files in a `www/` directory next to `app.R` serve automatically at the
-app's root URL — images, downloads, CSS. `includeCSS(path)` (and
-`includeScript()`) inlines a file for a stylesheet outside `www/`. To serve
-another directory under a custom prefix, call `addResourcePath(prefix,
-directoryPath)` once, at the top of `app.R`.
+When Shiny loads an app from a directory or an `.R` file, it serves files in that app's `www/` directory relative to the app URL. For example, reference `www/logo.png` with `tags$img(src = "logo.png")`. Use `includeCSS()` or `includeScript()` to inline a stylesheet or script.
+
+Use `addResourcePath(prefix, directoryPath)` to serve files under a custom prefix, including when you pass an app object created by `shinyApp()` directly to `runApp()`. Register the path before launching the app.
 
 ```r
 # Partial snippet: top of app.R, before ui/server are defined
@@ -162,5 +160,4 @@ CSS and `www/` for assets theming can't express.
   package is a bslib `Suggests`; install it explicitly.
 - **Passing `bs_theme()` anywhere but a page's `theme =`.** Only meaningful
   there or in `session$setCurrentTheme()`.
-- **Serving files from a directory without `addResourcePath()`.** Only
-  `www/` is served automatically.
+- **Expecting `www/` URLs when launching an app object.** To serve `www/` automatically, pass the app's directory or file path to `runApp()`.

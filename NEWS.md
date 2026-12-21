@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## Documentation
+
+* Clarified when `runApp()` serves files in `www/` and when app objects need `addResourcePath()` (#4366).
+
 ## Bug fixes
 
 * After you restart R in RStudio on Posit Workbench, apps you run from the R

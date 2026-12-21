@@ -8,6 +8,9 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* Printing a stack trace no longer raises a secondary error when there are no
+  frames to display (#4323).
+
 # shiny 1.16.0
 
 ## Changes

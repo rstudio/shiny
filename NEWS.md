@@ -8,6 +8,9 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* For #4081, `session$setCurrentTheme()` now explains how to set the initial
+  bslib theme in the app's UI.
+
 # shiny 1.16.0
 
 ## Changes

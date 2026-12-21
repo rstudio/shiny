@@ -8,6 +8,9 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* Refreshing a Bootstrap theme preserves the cascade order of its stylesheets,
+  so later app styles keep their precedence (#4224, #4537).
+
 # shiny 1.16.0
 
 ## Changes

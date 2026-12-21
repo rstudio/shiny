@@ -587,7 +587,13 @@
         const id = "shiny_restyle_" + href.split("?restyle")[0].replace(/\W/g, "_");
         const oldStyle = $head.find("style#" + id);
         const newStyle = (0, import_jquery5.default)("<style>").attr("id", id).html(xhr.responseText);
-        $head.append(newStyle);
+        if (oldStyle.length) {
+          oldStyle.after(newStyle);
+        } else if (oldSheet?.ownerNode instanceof Element) {
+          (0, import_jquery5.default)(oldSheet.ownerNode).after(newStyle);
+        } else {
+          $head.append(newStyle);
+        }
         oldStyle.remove();
         removeSheet(oldSheet);
         sendOutputInfoFns.transitioned();
@@ -614,24 +620,23 @@
     };
     links.map((link) => {
       const $link = (0, import_jquery5.default)(link);
-      const oldSheet = findSheet($link.attr("href"));
       const href = $link.attr("href") + "?restyle=" + (/* @__PURE__ */ new Date()).getTime();
       if (isIE()) {
-        refreshStyle(href, oldSheet);
+        refreshStyle(href, findSheet($link.attr("href")));
       } else {
-        $link.attr("href", href);
-        $link.attr("onload", () => {
-          const $dummyEl = (0, import_jquery5.default)("<div>").css("transition", "0.1s all").css("position", "absolute").css("top", "-1000px").css("left", "0");
-          $dummyEl.one("transitionend", () => {
-            $dummyEl.remove();
-            removeSheet(oldSheet);
-            sendOutputInfoFns.transitioned();
-          });
-          (0, import_jquery5.default)(document.body).append($dummyEl);
-          const color = "#" + Math.floor(Math.random() * 16777215).toString(16);
-          setTimeout(() => $dummyEl.css("color", color), 10);
+        const oldLinks = $head.children("link").filter(function() {
+          return this.href.split("?restyle=")[0] === link.href && this.rel === link.rel && this.media === link.media;
         });
-        $head.append(link);
+        $link.attr("href", href);
+        $link.one("load", () => {
+          oldLinks.remove();
+          sendOutputInfoFns.transitioned();
+        });
+        if (oldLinks.length) {
+          oldLinks.last().after(link);
+        } else {
+          $head.append(link);
+        }
       }
     });
   }

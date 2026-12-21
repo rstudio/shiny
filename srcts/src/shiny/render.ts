@@ -261,7 +261,13 @@ function addStylesheetsAndRestyle(links: HTMLLinkElement[]): void {
       const oldStyle = $head.find("style#" + id);
       const newStyle = $("<style>").attr("id", id).html(xhr.responseText);
 
-      $head.append(newStyle);
+      if (oldStyle.length) {
+        oldStyle.after(newStyle);
+      } else if (oldSheet?.ownerNode instanceof Element) {
+        $(oldSheet.ownerNode).after(newStyle);
+      } else {
+        $head.append(newStyle);
+      }
 
       // We can remove the old styles immediately because the new styles
       // should have been applied synchronously.
@@ -302,9 +308,6 @@ function addStylesheetsAndRestyle(links: HTMLLinkElement[]): void {
 
   links.map((link) => {
     const $link = $(link);
-    // Find any document.styleSheets that match this link's href
-    // so we can remove it after bringing in the new stylesheet
-    const oldSheet = findSheet($link.attr("href"));
 
     // Add a timestamp to the href to prevent caching
     const href = $link.attr("href") + "?restyle=" + new Date().getTime();
@@ -312,61 +315,36 @@ function addStylesheetsAndRestyle(links: HTMLLinkElement[]): void {
     // <link> -based approach
 
     if (isIE()) {
-      refreshStyle(href, oldSheet);
+      refreshStyle(href, findSheet($link.attr("href")));
     } else {
+      const oldLinks = $head
+        .children<HTMLLinkElement>("link")
+        .filter(function () {
+          return (
+            this.href.split("?restyle=")[0] === link.href &&
+            this.rel === link.rel &&
+            this.media === link.media
+          );
+        });
       $link.attr("href", href);
 
-      // This part is a bit tricky. The link's onload callback will be
-      // invoked after the file is loaded, but it can be _before_ the
-      // styles are actually applied. The amount of time it takes for the
-      // style to be applied is not predictable. We need to make sure the
-      // styles are applied before we send updated size/style information
-      // to the server.
-      //
-      // We do this by adding _another_ link, with CSS content
-      // base64-encoded and inlined into the href. We also add a dummy DOM
-      // element that the CSS applies to. The dummy CSS includes a
-      // transition, and when the `transitionend` event happens, we call
-      // sendOutputInfoFns.transitioned() and remove the old sheet. We also remove the
-      // dummy DOM element and dummy CSS content.
-      //
-      // The reason this works is because (we assume) that if multiple
-      // <link> tags are added, they will be applied in the same order
-      // that they are loaded. This seems to be true in the browsers we
-      // have tested.
-      //
-      // Because it is common for multiple stylesheets to arrive close
-      // together, but not on exactly the same tick, we call
-      // sendOutputInfoFns.transitioned(), which is debounced. Otherwise, it can result in
-      // the same plot being redrawn multiple times with different
-      // styling.
-      $link.attr("onload", () => {
-        const $dummyEl = $("<div>")
-          .css("transition", "0.1s all")
-          .css("position", "absolute")
-          .css("top", "-1000px")
-          .css("left", "0");
-
-        $dummyEl.one("transitionend", () => {
-          $dummyEl.remove();
-          removeSheet(oldSheet);
-          sendOutputInfoFns.transitioned();
-        });
-        $(document.body).append($dummyEl);
-
-        // To ensure a transition actually happens, change the inline style _after_
-        // the DOM element has been added, and also use a new random color each time
-        // to prevent any potential caching done by the browser
-        const color = "#" + Math.floor(Math.random() * 16777215).toString(16);
-
-        setTimeout(() => $dummyEl.css("color", color), 10);
+      $link.one("load", () => {
+        oldLinks.remove();
+        // The debounced update lets the browser apply the styles before
+        // reporting output sizes and styles to the server.
+        sendOutputInfoFns.transitioned();
       });
 
-      $head.append(link);
+      // Preserve the cascade position, including when an earlier replacement
+      // is still loading. Fall back to appending a stylesheet with a new URL.
+      if (oldLinks.length) {
+        oldLinks.last().after(link);
+      } else {
+        $head.append(link);
+      }
     }
   });
 }
-
 function getStylesheetLinkTags(dep: HtmlDepNormalized): HTMLLinkElement[] {
   // Convert stylesheet objs to links early, because if `restyle` is true, we'll
   // pass them through to `addStylesheetsAndRestyle` below.

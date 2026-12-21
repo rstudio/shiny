@@ -10,7 +10,7 @@
 
 * In Bootstrap 3 tabsets, pressing Tab from a selected tab moves directly to
   the first control when the panel starts with a keyboard-focusable control.
-  Text-first and empty panels remain in the tab order (#4531).
+  Text-first and empty panels remain in the tab order (#4531, #4536).
 
 # shiny 1.16.0
 

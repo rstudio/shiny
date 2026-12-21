@@ -457,16 +457,9 @@ class ShinyClass {
       });
     }
 
-    // IntersectionObserver cannot detect visibility on elements with
-    // display:contents — they have no box model, so intersection ratio
-    // is permanently 0. shiny-html-output elements acquire display:contents
-    // via a CSS :has(> *) rule once they have children.
-    //
-    // Resolve to the nearest ancestor with a box model. Currently scoped
-    // to shiny-html-output; if other containers adopt display:contents,
-    // generalize here. Note: getComputedStyle at setup time won't catch
-    // styles that activate later (e.g. :has()), so a runtime check would
-    // require re-evaluating the target on style changes.
+    // IntersectionObserver needs an element with a box. For HTML outputs,
+    // skip ancestors with display: contents and other HTML outputs, which
+    // acquire display: contents once they have children.
     function resolveObservableTarget(el: Element): Element {
       if (!el.classList.contains("shiny-html-output")) {
         return el;
@@ -474,7 +467,10 @@ class ShinyClass {
       let candidate = el.parentElement;
 
       while (candidate) {
-        if (!candidate.classList.contains("shiny-html-output")) {
+        if (
+          !candidate.classList.contains("shiny-html-output") &&
+          getStyle(candidate, "display") !== "contents"
+        ) {
           return candidate;
         }
         if (candidate === document.documentElement) {

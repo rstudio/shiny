@@ -8,6 +8,8 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* Clarified how promises returned by `observe()` affect input processing in the current session. (#4515)
+
 # shiny 1.16.0
 
 ## Changes

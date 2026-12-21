@@ -8,6 +8,9 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* Hidden tabs now suspend `renderUI()` outputs inside containers styled
+  with `display: contents` (#4406).
+
 # shiny 1.16.0
 
 ## Changes

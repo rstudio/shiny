@@ -7568,7 +7568,7 @@ ${duplicateIdMsg}`;
         }
         let candidate = el.parentElement;
         while (candidate) {
-          if (!candidate.classList.contains("shiny-html-output")) {
+          if (!candidate.classList.contains("shiny-html-output") && getStyle(candidate, "display") !== "contents") {
             return candidate;
           }
           if (candidate === document.documentElement) {

@@ -8,6 +8,10 @@
   Shiny checks connections against. If Shiny still can't find that address,
   its message now suggests refreshing the RStudio browser tab (#4519).
 
+* In Bootstrap 3 tabsets, pressing Tab from a selected tab moves directly to
+  the first control when the panel starts with a keyboard-focusable control.
+  Text-first and empty panels remain in the tab order (#4531).
+
 # shiny 1.16.0
 
 ## Changes

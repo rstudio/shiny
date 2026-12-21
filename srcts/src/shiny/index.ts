@@ -6,6 +6,7 @@ import { initOutputBindings } from "../bindings/output";
 import type { BindingRegistry } from "../bindings/registry";
 import { showErrorInClientConsole } from "../components/errorConsole";
 import { resetBrush } from "../imageutils/resetBrush";
+import { initializeTabPanelFocus } from "../initialize/tabPanelFocus";
 import type { InputPolicy } from "../inputPolicies";
 import {
   InputBatchSender,
@@ -160,6 +161,7 @@ class ShinyClass {
   }
 
   async initialize(): Promise<void> {
+    initializeTabPanelFocus();
     setShinyObj(this);
     this.shinyapp = new ShinyApp();
     const shinyapp = this.shinyapp;

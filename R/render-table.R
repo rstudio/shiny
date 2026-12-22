@@ -217,8 +217,8 @@ renderTable <- function(expr, striped = FALSE, hover = FALSE,
       if (colnames) {
         # Make sure that the final html table has a proper header (not included
         # in the print.xtable() default)
-        tab <- sub("<tr>", "<thead> <tr>", tab)
-        tab <- sub("</tr>", "</tr> </thead> <tbody>", tab)
+        tab <- sub("<tr>", "<thead> <tr>", tab, fixed = TRUE)
+        tab <- sub("</tr>", "</tr> </thead> <tbody>", tab, fixed = TRUE)
         tab <- sub("</table>$", "</tbody> </table>", tab)
 
         # Update the `cols` string (which stores the alignment of each column) so
@@ -234,9 +234,15 @@ renderTable <- function(expr, striped = FALSE, hover = FALSE,
         cols[cols == "c"] <- "center"
 
         # Align each header accordingly (this guarantees that each header and its
-        # corresponding column have the same alignment)
+        # corresponding column have the same alignment). `fixed = TRUE` matters
+        # here: each regex `sub()` on a non-ASCII table converts the whole string.
         for (i in seq_len(length(cols))) {
-          tab <- sub("<th>", paste0("<th style='text-align: ", cols[i], ";'>"), tab)
+          tab <- sub(
+            "<th>",
+            paste0("<th style='text-align: ", cols[i], ";'>"),
+            tab,
+            fixed = TRUE
+          )
         }
       }
       return(tab)

@@ -295,3 +295,14 @@ test_that("nested observe events work with exprToFunction", {
   flushReact()
   expect_equal(val, 1 + 2 + 3 + 4)
 })
+
+test_that("renderTable() aligns each header, not header-like cell contents", {
+  df <- data.frame(city = c("Montr\u00e9al", "<th>"), n = 1:2)
+  render <- renderTable(df, sanitize.text.function = identity)
+  html <- render(NULL, "table")
+
+  expect_match(html, "<th style='text-align: left;'> city", fixed = TRUE)
+  expect_match(html, "<th style='text-align: right;'> n", fixed = TRUE)
+  expect_match(html, "Montr\u00e9al", fixed = TRUE)
+  expect_match(html, "<td> <th> </td>", fixed = TRUE)
+})

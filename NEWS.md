@@ -1,3 +1,8 @@
+# shiny (development version)
+
+* `renderTable()` is faster for tables containing non-ASCII text, such as
+  accented names (thanks @greglum).
+
 # shiny 1.16.1
 
 ## Bug fixes

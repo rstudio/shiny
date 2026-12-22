@@ -1,9 +1,9 @@
-# shiny 1.16.1
-
-## Improvements
+# shiny (development version)
 
 * `selectInput()` and `updateSelectInput()` generate HTML faster for long
-  lists of ungrouped choices (thanks @greglum).
+  lists of ungrouped choices (thanks @greglum, #4532).
+
+# shiny 1.16.1
 
 ## Bug fixes
 

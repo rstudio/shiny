@@ -888,27 +888,37 @@ selectizeJSON <- function(data, req) {
   vfd <- query$value  # the value field name
   sel <- attr(data, 'selected_value', exact = TRUE)
 
-  # start searching for keywords in all specified columns
-  idx <- logical(nrow(data))
-  if (length(key)) {
-    for (v in var) {
-      matches <- do.call(
-        cbind,
-        lapply(key, function(k) {
-          grepl(k, tolower(as.character(data[[v]])), fixed = TRUE)
-        })
-      )
-      # merge column matches using OR, and match multiple keywords in one column
-      # using the conjunction setting (AND or OR)
-      matches <- rowSums(matches)
-      if (query$conju == 'and')
-        idx <- idx | (matches == length(key))
-      else
-        idx <- idx | matches
+  idx <- seq_len(nrow(data))
+  if (length(key) && nrow(data)) {
+    # Search in row order so we can stop once the menu is full.
+    columns <- lapply(var, function(v) as.character(data[[v]]))
+    allKeys <- query$conju == "and"
+    idx <- integer()
+    # A missing search field previously produced no matches.
+    if (any(lengths(columns) == 0L)) columns <- list()
+    start <- 1
+    end <- min(4096, nrow(data))
+    while (length(columns)) {
+      rows <- start:end
+      matched <- logical(length(rows))
+      for (column in columns) {
+        text <- tolower(column[rows])
+        # Combine keywords within a field, then combine fields with OR.
+        field <- rep(allKeys, length(rows))
+        for (k in key) {
+          hit <- grepl(k, text, fixed = TRUE)
+          field <- if (allKeys) field & hit else field | hit
+        }
+        matched <- matched | field
+      }
+      idx <- c(idx, rows[matched])
+      if (end == nrow(data) || isTRUE(mop >= 0 && length(idx) >= mop)) break
+      # Grow the batch for sparse matches.
+      start <- end + 1
+      end <- min(end * 4, nrow(data))
     }
   }
-  # only return the first n rows (n = maximum options in configuration)
-  idx <- utils::head(if (length(key)) which(idx) else seq_along(idx), mop)
+  idx <- utils::head(idx, mop)
   # make sure the selected value is in the data
   if (length(sel)) {
     i <- stats::na.omit(match(sel, data[, vfd]))

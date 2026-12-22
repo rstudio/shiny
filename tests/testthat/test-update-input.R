@@ -112,6 +112,22 @@ test_that("updateSelectizeInput(server = TRUE) selects the bookmarked value", {
   expect_null(session$lastInputMessage$value)
 })
 
+test_that("server selectize searches fields in row order and retains selected values", {
+  data <- data.frame(label = rep("red", 5000), city = "hill", value = 1:5000)
+  data$city[2] <- "Red Hill"
+  data$label[4500:4501] <- "hill red"
+  attr(data, "selected_value") <- 5000L
+  search <- function(conjunction) {
+    req <- list(QUERY_STRING = paste0(
+      'field=["label","city"]&query=red%20hill&value=value&maxop=3&conju=',
+      conjunction
+    ))
+    jsonlite::fromJSON(selectizeJSON(data, req)$content)$value
+  }
+  expect_equal(search("and"), c(2, 4500, 5000))
+  expect_equal(search("or"), c(1, 2, 5000))
+})
+
 test_that("numericInput() renders a placeholder attribute", {
   withPlaceholder <- numericInput("n", "Number", value = 5, placeholder = "Enter a number")
   expect_match(as.character(withPlaceholder), 'placeholder="Enter a number"')

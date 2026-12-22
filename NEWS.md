@@ -1,3 +1,8 @@
+# shiny (development version)
+
+* Server-side selectize searches can stop once enough choices match to fill
+  the menu (thanks @greglum, #4533).
+
 # shiny 1.16.1
 
 ## Bug fixes

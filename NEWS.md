@@ -2,7 +2,7 @@
 
 * Shiny no longer copies the whole queue of pending observers each time one
   is added or run. Flushing thousands of observers that share a priority is
-  faster and allocates far less memory (thanks @greglum).
+  faster and allocates far less memory (thanks @greglum, #4539).
 
 # shiny 1.16.1
 

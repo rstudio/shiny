@@ -9,7 +9,7 @@ PriorityQueue <- R6Class(
   portable = FALSE,
   class = FALSE,
   public = list(
-    # Keys are priorities, values are subqueues (implemented as list)
+    # Each priority has its own FIFO queue.
     .itemsByPriority = 'Map',
     # Sorted vector (largest first)
     .priorities = numeric(0),
@@ -22,16 +22,14 @@ PriorityQueue <- R6Class(
     enqueue = function(item, priority) {
       priority <- normalizePriority(priority)
 
-      if (!(priority %in% .priorities)) {
-        .priorities <<- c(.priorities, priority)
-        .priorities <<- sort(.priorities, decreasing=TRUE)
-        .itemsByPriority$set(.key(priority), list(item))
-      } else {
-        .itemsByPriority$set(
-          .key(priority),
-          c(.itemsByPriority$get(.key(priority)), item)
-        )
+      key <- .key(priority)
+      items <- .itemsByPriority$get(key)
+      if (is.null(items)) {
+        .priorities <<- sort(c(.priorities, priority), decreasing = TRUE)
+        items <- fastmap::fastqueue()
+        .itemsByPriority$set(key, items)
       }
+      items$add(item)
       return(invisible())
     },
     # Retrieve a single item by 1) priority number (highest first) and then 2)
@@ -44,17 +42,10 @@ PriorityQueue <- R6Class(
 
       maxPriority <- .priorities[[1]]
       items <- .itemsByPriority$get(.key(maxPriority))
-      firstItem <- items[[1]]
-      if (length(items) == 1) {
-        # This is the last item at this priority. Remove both the list and the
-        # priority level.
+      firstItem <- items$remove()
+      if (items$size() == 0) {
         .itemsByPriority$remove(.key(maxPriority))
         .priorities <<- .priorities[-1]
-      } else {
-        # There are still items at this priority. Remove the current item from
-        # the list, and save it.
-        items <- items[-1]
-        .itemsByPriority$set(.key(maxPriority), items)
       }
       return(firstItem)
     },

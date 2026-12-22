@@ -875,6 +875,18 @@ test_that("Observer priorities are respected", {
 })
 
 
+test_that("PriorityQueue keeps insertion order as it grows and drains", {
+  queue <- PriorityQueue$new()
+  for (i in 1:50) queue$enqueue(i, 0)
+  out <- vapply(1:30, function(i) queue$dequeue(), numeric(1))
+  for (i in 51:120) queue$enqueue(i, 0)
+  queue$enqueue(1000, 1)
+  queue$enqueue(-1000, -1)
+  while (!queue$isEmpty()) out <- c(out, queue$dequeue())
+
+  expect_identical(out, c(1:30, 1000, 31:120, -1000))
+})
+
 # The specific order that observers fire in does not necessarily need to be the
 # one below. However, it is important that they fire in an order that is
 # consistent across platforms, so that developers don't see one behavior on

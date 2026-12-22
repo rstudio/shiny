@@ -37,8 +37,12 @@ information on the default sizing policy.}
 (the default), \code{"session"}, or a cache object like a
 \code{\link[cachem:cache_disk]{cachem::cache_disk()}}. See the Cache Scoping section for more information.}
 
-\item{...}{Arguments to be passed through to \code{\link[=plotPNG]{plotPNG()}}.
-These can be used to set the width, height, background color, etc.}
+\item{...}{Arguments passed through to \code{\link[=renderPlot]{renderPlot()}} (and from there to
+the graphics device). They can be used to set options such as the
+background color, but \strong{not} the width or height: the plot size is
+determined by \code{sizePolicy}, so passing \code{width} or \code{height} here will
+cause an error. To reproduce \code{\link[=renderPlot]{renderPlot()}} behavior with a fixed size,
+set \code{sizePolicy = sizeGrowthRatio(width = 400, height = 400, growthRate = 1)}.}
 
 \item{alt}{Alternate text for the HTML \verb{<img>} tag if it cannot be displayed
 or viewed (i.e., the user uses a screen reader). In addition to a character

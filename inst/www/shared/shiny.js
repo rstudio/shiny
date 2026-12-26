@@ -2513,11 +2513,35 @@
         import_jquery19.default.each(config.data("eval"), function(i5, x2) {
           options[x2] = indirectEval("(" + options[x2] + ")");
         });
+      const userOptionsAttr = config.attr("data-user-options");
+      let restoredUserOptions;
+      if (userOptionsAttr) {
+        config.removeAttr("data-user-options");
+        const parsed = JSON.parse(userOptionsAttr);
+        if (Array.isArray(parsed)) {
+          restoredUserOptions = parsed.filter(
+            (v2) => typeof v2 === "string"
+          );
+        }
+      }
       let control = $el.selectize(options)[0].selectize;
       if (update) {
+        const prevUserOptions = { ...control.userOptions };
         const settings = import_jquery19.default.extend(control.settings, options);
         control.destroy();
         control = $el.selectize(settings)[0].selectize;
+        for (const value of Object.keys(prevUserOptions)) {
+          if (Object.prototype.hasOwnProperty.call(control.options, value)) {
+            control.userOptions[value] = true;
+          }
+        }
+      }
+      if (restoredUserOptions) {
+        for (const value of restoredUserOptions) {
+          if (Object.prototype.hasOwnProperty.call(control.options, value)) {
+            control.userOptions[value] = true;
+          }
+        }
       }
       return control;
     }

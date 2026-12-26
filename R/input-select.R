@@ -88,11 +88,40 @@
 selectInput <- function(inputId, label, choices, selected = NULL,
   multiple = FALSE, selectize = TRUE, width = NULL,
   size = NULL) {
+  selectInputImpl(
+    inputId = inputId,
+    label = label,
+    choices = choices,
+    selected = selected,
+    multiple = multiple,
+    selectize = selectize,
+    width = width,
+    size = size
+  )
+}
 
+selectInputImpl <- function(inputId, label, choices, selected = NULL,
+  multiple = FALSE, selectize = TRUE, width = NULL,
+  size = NULL, allowCreate = FALSE) {
+
+  restored <- hasCurrentRestoreContext() &&
+    getCurrentRestoreContext()$input$available(inputId)
   selected <- restoreInput(id = inputId, default = selected)
 
   # resolve names
   choices <- choicesWithNames(choices)
+
+  # Add restored values missing from `choices` when creation is enabled so they
+  # render as selected <option>s and can be tracked as client userOptions.
+  userOptions <- character(0)
+  if (allowCreate && restored && is.character(selected) && !anyNA(selected)) {
+    choiceValues <- as.character(unlist(choices, use.names = FALSE))
+    missing <- unique(selected[nzchar(selected) & !(selected %in% choiceValues)])
+    if (length(missing) > 0L) {
+      choices <- c(choices, stats::setNames(as.list(missing), missing))
+      userOptions <- missing
+    }
+  }
 
   # default value if it's not specified
   if (is.null(selected)) {
@@ -121,6 +150,10 @@ selectInput <- function(inputId, label, choices, selected = NULL,
     shinyInputLabel(inputId, label),
     div(selectTag)
   )
+
+  if (length(userOptions) > 0L) {
+    attr(res, "shiny.selectize.userOptions") <- userOptions
+  }
 
   if (!selectize) return(res)
 
@@ -171,6 +204,18 @@ needOptgroup <- function(choices) {
   any(vapply(choices, is.list, logical(1)))
 }
 
+isCreateEnabled <- function(options) {
+  create <- options[["create"]]
+  if (isTRUE(create)) {
+    return(TRUE)
+  }
+  if (is.character(create) && inherits(create, "AsIs")) {
+    js <- trimws(paste(create, collapse = "\n"))
+    return(nzchar(js) && !(js %in% c("false", "null", "undefined", "0")))
+  }
+  FALSE
+}
+
 #' @rdname selectInput
 #' @param ... Arguments passed to `selectInput()`.
 #' @param options A list of options. See the documentation of \pkg{selectize.js}(<https://selectize.dev/docs/usage>)
@@ -196,13 +241,22 @@ needOptgroup <- function(choices) {
 selectizeInput <- function(inputId, ..., options = NULL, width = NULL) {
   selectizeIt(
     inputId,
-    selectInput(inputId, ..., selectize = FALSE, width = width),
+    selectInputImpl(
+      inputId,
+      ...,
+      selectize = FALSE,
+      width = width,
+      allowCreate = isCreateEnabled(options)
+    ),
     options
   )
 }
 
 # given a select input and its id, selectize it
 selectizeIt <- function(inputId, select, options, nonempty = FALSE) {
+  userOptions <- attr(select, "shiny.selectize.userOptions", exact = TRUE)
+  attr(select, "shiny.selectize.userOptions") <- NULL
+
   if (length(options) == 0) {
     # For NULL and empty unnamed list, replace with an empty named list, so that
     # it will get translated to {} in JSON later on.
@@ -229,6 +283,7 @@ selectizeIt <- function(inputId, select, options, nonempty = FALSE) {
       type = 'application/json',
       `data-for` = inputId, `data-nonempty` = if (nonempty) '',
       `data-eval` = if (length(res$eval)) HTML(toJSON(res$eval)),
+      `data-user-options` = if (length(userOptions)) HTML(toJSON(userOptions)),
       HTML(toJSON(res$options))
     )
   )

@@ -15,6 +15,7 @@ type SelectInputReceiveMessageData = {
 
 type SelectizeInfo = Selectize.IApi<string, unknown> & {
   settings: Selectize.IOptions<string, unknown>;
+  userOptions: { [key: string]: boolean };
 };
 
 type SelectizeOptions = Selectize.IOptions<string, unknown> & {
@@ -303,14 +304,42 @@ class SelectInputBinding extends InputBinding {
         // @ts-expect-error; Need to type `options` keys to know exactly which values are accessed.
         options[x] = indirectEval("(" + options[x] + ")");
       });
+    const userOptionsAttr = config.attr("data-user-options");
+    let restoredUserOptions: string[] | undefined;
+
+    if (userOptionsAttr) {
+      config.removeAttr("data-user-options");
+      const parsed: unknown = JSON.parse(userOptionsAttr);
+
+      if (Array.isArray(parsed)) {
+        restoredUserOptions = parsed.filter(
+          (v): v is string => typeof v === "string",
+        );
+      }
+    }
+
     let control = $el.selectize(options)[0].selectize as SelectizeInfo;
     // .selectize() does not really update settings; must destroy and rebuild
 
     if (update) {
+      const prevUserOptions = { ...control.userOptions };
       const settings = $.extend(control.settings, options);
 
       control.destroy();
       control = $el.selectize(settings)[0].selectize as SelectizeInfo;
+      for (const value of Object.keys(prevUserOptions)) {
+        if (Object.prototype.hasOwnProperty.call(control.options, value)) {
+          control.userOptions[value] = true;
+        }
+      }
+    }
+
+    if (restoredUserOptions) {
+      for (const value of restoredUserOptions) {
+        if (Object.prototype.hasOwnProperty.call(control.options, value)) {
+          control.userOptions[value] = true;
+        }
+      }
     }
 
     return control;

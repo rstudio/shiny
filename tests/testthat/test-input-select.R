@@ -98,3 +98,113 @@ test_that("selectInputUI has a select at an expected location", {
     }
   }
 })
+
+
+test_that("selectizeInput() preserves restored user-created values", {
+  render_restored <- function(query, expr) {
+    ctx <- RestoreContext$new(query)
+    as.character(withRestoreContext(ctx, expr))
+  }
+
+  # Multiple selectize with empty choices and create = TRUE
+  html <- render_restored(
+    "?_inputs_&s=%5B%22a%22%2C%22b%22%5D",
+    selectizeInput("s", "S", character(0), multiple = TRUE, options = list(create = TRUE))
+  )
+  expect_match(html, '<option value="a" selected>a</option>', fixed = TRUE)
+  expect_match(html, '<option value="b" selected>b</option>', fixed = TRUE)
+  expect_match(html, 'data-user-options="[&quot;a&quot;,&quot;b&quot;]"', fixed = TRUE)
+
+  # Mixed existing named choices and newly created choices
+  html_mixed <- render_restored(
+    "?_inputs_&s=%5B%22keep%22%2C%22created%22%5D",
+    selectizeInput(
+      "s", "S", c("Keep" = "keep", "Other" = "other"),
+      multiple = TRUE, options = list(create = TRUE)
+    )
+  )
+  expect_match(html_mixed, '<option value="keep" selected>Keep</option>', fixed = TRUE)
+  expect_match(html_mixed, '<option value="created" selected>created</option>', fixed = TRUE)
+  expect_match(html_mixed, 'data-user-options="[&quot;created&quot;]"', fixed = TRUE)
+
+  # Grouped choices with newly created choice
+  html_grouped <- render_restored(
+    "?_inputs_&s=%5B%22g1%22%2C%22created%22%5D",
+    selectizeInput(
+      "s", "S", list(G = c("g1", "g2")),
+      multiple = TRUE, options = list(create = TRUE)
+    )
+  )
+  expect_match(html_grouped, '<option value="g1" selected>g1</option>', fixed = TRUE)
+  expect_match(html_grouped, '<option value="created" selected>created</option>', fixed = TRUE)
+  expect_match(html_grouped, 'data-user-options="[&quot;created&quot;]"', fixed = TRUE)
+
+  # Single selectize with create = TRUE and single-line or multi-line AsIs JS function
+  for (create_fn in list(
+    I("function(input) { return {value: input, label: input}; }"),
+    I(c("function(input) {", "  return {value: input, label: input};", "}"))
+  )) {
+    html_single <- render_restored(
+      "?_inputs_&s=%22custom%22",
+      selectizeInput(
+        "s", "S", character(0),
+        multiple = FALSE,
+        options = list(create = create_fn)
+      )
+    )
+    expect_match(html_single, '<option value="custom" selected>custom</option>', fixed = TRUE)
+    expect_match(html_single, 'data-user-options="[&quot;custom&quot;]"', fixed = TRUE)
+  }
+
+  # Empty string on single selectize is not added as a created option
+  html_empty <- render_restored(
+    "?_inputs_&s=%22%22",
+    selectizeInput("s", "S", c("x", "y"), multiple = FALSE, options = list(create = TRUE))
+  )
+  expect_no_match(html_empty, '<option value=""', fixed = TRUE)
+  expect_no_match(html_empty, "data-user-options", fixed = TRUE)
+
+  # Missing restored values are not added when create is not enabled or falsy
+  for (opts in list(
+    NULL,
+    list(create = FALSE),
+    list(createOnBlur = TRUE),
+    list(create = "false"),
+    list(create = I("false")),
+    list(create = I("null")),
+    list(create = I("0")),
+    list(create = I(""))
+  )) {
+    html_no_create <- render_restored(
+      "?_inputs_&s=%22missing%22",
+      selectizeInput("s", "S", c("x", "y"), multiple = TRUE, options = opts)
+    )
+    expect_no_match(html_no_create, '<option value="missing"', fixed = TRUE)
+    expect_no_match(html_no_create, "data-user-options", fixed = TRUE)
+  }
+
+  # Without a restore context, explicit selected is not added to choices
+  html_no_ctx <- as.character(
+    selectizeInput("s", "S", character(0), selected = "a", multiple = TRUE, options = list(create = TRUE))
+  )
+  expect_no_match(html_no_ctx, '<option value="a"', fixed = TRUE)
+  expect_no_match(html_no_ctx, "data-user-options", fixed = TRUE)
+
+  # Non-character or NA values in a tampered bookmark URL are ignored
+  for (bad_query in c("?_inputs_&s=123", "?_inputs_&s=%5B%22a%22%2Cnull%5D")) {
+    html_bad <- render_restored(
+      bad_query,
+      selectizeInput("s", "S", character(0), multiple = TRUE, options = list(create = TRUE))
+    )
+    expect_no_match(html_bad, "<option ", fixed = TRUE)
+    expect_no_match(html_bad, "data-user-options", fixed = TRUE)
+  }
+
+  # Special HTML characters are escaped in options
+  html_special <- render_restored(
+    "?_inputs_&s=%5B%22%3Ca%3E%22%5D",
+    selectizeInput("s", "S", character(0), multiple = TRUE, options = list(create = TRUE))
+  )
+  expect_match(html_special, '<option value="&lt;a&gt;" selected>&lt;a&gt;</option>', fixed = TRUE)
+  expect_match(html_special, 'data-user-options="[&quot;&lt;a&gt;&quot;]"', fixed = TRUE)
+})

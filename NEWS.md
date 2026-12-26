@@ -1,3 +1,7 @@
+# shiny (development version)
+
+* Fixed #4263: `selectizeInput()` with `create` enabled now preserves bookmarked user-created values on restoration, and tracks them as `userOptions` so `persist = FALSE` behaves identically after restore.
+
 # shiny 1.16.1
 
 ## Bug fixes

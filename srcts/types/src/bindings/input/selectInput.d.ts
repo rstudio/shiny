@@ -11,6 +11,9 @@ type SelectInputReceiveMessageData = {
 };
 type SelectizeInfo = Selectize.IApi<string, unknown> & {
     settings: Selectize.IOptions<string, unknown>;
+    userOptions: {
+        [key: string]: boolean;
+    };
 };
 declare class SelectInputBinding extends InputBinding {
     find(scope: HTMLElement): JQuery<HTMLElement>;

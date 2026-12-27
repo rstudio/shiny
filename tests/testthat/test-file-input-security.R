@@ -92,15 +92,21 @@ test_that("a varSelectInput() value is accepted", {
   expect_identical(doc_value(session), as.symbol("mpg"))
 })
 
-test_that("a restored file is accepted", {
+test_that("all files from a bookmarked file input are restored", {
   restore_dir <- withr::local_tempdir()
-  writeLines("safe", file.path(restore_dir, "0.txt"))
+  writeLines("first", file.path(restore_dir, "0.txt"))
+  writeLines("second", file.path(restore_dir, "1.txt"))
   session <- make_session()
-  value <- list(name = list("a.txt"), datapath = list("0.txt"))
+  value <- list(
+    name = list("a.txt", "b.txt"),
+    datapath = list("0.txt", "1.txt")
+  )
   ctx <- RestoreContext$new()
   ctx$dir <- restore_dir
   withRestoreContext(ctx, send_input(session, value, "doc:shiny.file"))
-  expect_equal(readLines(doc_value(session)$datapath, warn = FALSE), "safe")
+  paths <- doc_value(session)$datapath
+  contents <- vapply(paths, readLines, character(1), USE.NAMES = FALSE)
+  expect_equal(contents, c("first", "second"))
 })
 
 test_that("a datapath the session wrote is accepted", {

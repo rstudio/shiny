@@ -1,3 +1,8 @@
+# shiny (development version)
+
+* `ExtendedTask` now runs calls one at a time even when a status observer
+  starts more work as the previous call finishes.
+
 # shiny 1.16.1
 
 ## Bug fixes

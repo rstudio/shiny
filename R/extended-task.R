@@ -310,7 +310,11 @@ ExtendedTask <- R6Class("ExtendedTask", portable = TRUE, cloneable = FALSE,
       )
 
       promises::finally(p, onFinally = function() {
-        if (private$invocation_queue$size() > 0) {
+        # A status observer may have started another call before finally ran.
+        if (
+          private$invocation_queue$size() > 0 &&
+            isolate(private$rv_status()) != "running"
+        ) {
           next_call <- private$invocation_queue$remove()
           private$do_invoke(next_call$args, next_call$call)
         }
@@ -320,13 +324,13 @@ ExtendedTask <- R6Class("ExtendedTask", portable = TRUE, cloneable = FALSE,
     },
 
     on_error = function(err, call = NULL) {
+      private$rv_status("error")
+      private$rv_error(err)
       cli::cli_warn(
         "ERROR: An error occurred when invoking the ExtendedTask.",
         parent = err,
         call = call
       )
-      private$rv_status("error")
-      private$rv_error(err)
     },
 
     on_success = function(value) {

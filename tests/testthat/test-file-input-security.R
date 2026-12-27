@@ -113,10 +113,15 @@ test_that("one invalid filename rejects the whole bookmarked file input", {
   ctx <- RestoreContext$new()
   ctx$dir <- withr::local_tempdir()
   writeLines("first", file.path(ctx$dir, "0.txt"))
-  invalid <- list(character(), "", c("0.txt", NA_character_), c("0.txt", "../1.txt"))
-  for (paths in invalid) {
+  invalid <- list(
+    list(datapath = list()),
+    list(datapath = list("")),
+    list(datapath = list("0.txt", NA_character_)),
+    list(datapath = list("0.txt", "../1.txt")),
+    list(name = list("a.txt", "b.txt"), datapath = list("0.txt", NULL))
+  )
+  for (value in invalid) {
     session <- make_session()
-    value <- list(datapath = as.list(paths))
     expect_error(
       withRestoreContext(ctx, send_input(session, value, "doc:shiny.file")),
       "file input path"

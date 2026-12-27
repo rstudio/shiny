@@ -196,12 +196,17 @@ on_load({
     if (is.null(val))
       return(NULL)
 
+    # unlist() drops NULLs, which can cause a remaining path to be recycled.
+    if (!length(val$datapath) || any(lengths(val$datapath) != 1L)) {
+      stop("Missing file input path.")
+    }
+
     # The data will be a named list of lists; convert to a data frame.
     val <- as.data.frame(lapply(val, unlist), stringsAsFactors = FALSE)
 
     # `val$datapath` should be a filename without a path, for security reasons.
     paths <- val$datapath
-    if (!length(paths) || anyNA(paths) || any(!nzchar(paths))) {
+    if (anyNA(paths) || any(!nzchar(paths))) {
       stop("Missing file input path.")
     }
     if (any(basename(paths) != paths)) {

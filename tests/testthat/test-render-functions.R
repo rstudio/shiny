@@ -295,3 +295,40 @@ test_that("nested observe events work with exprToFunction", {
   flushReact()
   expect_equal(val, 1 + 2 + 3 + 4)
 })
+
+test_that("renderTable() and exprToFunction() accept evaluated vectors via do.call() (#3589)", {
+  df <- data.frame(a = 1:3)
+  rt <- do.call(renderTable, list(df, striped = TRUE))
+  html <- rt()
+  expect_match(html, "table-striped")
+  expect_match(html, "<td[^>]*>\\s*1\\s*</td>")
+  expect_match(html, "<td[^>]*>\\s*3\\s*</td>")
+
+  rt_named <- do.call(renderTable, list(expr = df, striped = TRUE))
+  rt_inject <- inject(renderTable(!!df, striped = TRUE))
+  df <- data.frame(a = 4:6)
+  expect_identical(rt_named(), html)
+  expect_identical(rt_inject(), html)
+
+  # Other evaluated list/data.frame values work through exprToFunction()
+  val_df <- data.frame(x = 1:2)
+  expect_identical(do.call(exprToFunction, list(val_df))(), val_df)
+  expect_identical(exprToFunction(val_df, quoted = TRUE)(), val_df)
+  val_list <- list(a = 1, b = "two")
+  expect_identical(do.call(exprToFunction, list(val_list))(), val_list)
+
+  # Evaluated UI tags also work via do.call()
+  ru <- do.call(renderUI, list(tags$p("hello")))
+  res <- ru(shinysession = MockShinySession$new(), name = "foo")
+  expect_identical(as.character(res$html), "<p>hello</p>")
+
+  # Non-vector, non-language objects that cannot be function bodies still error
+  expect_error(
+    exprToFunction(function() 1, quoted = TRUE),
+    "Don't know how to convert 'function' to a function"
+  )
+  expect_error(
+    exprToFunction(new.env(parent = emptyenv()), quoted = TRUE),
+    "Don't know how to convert 'environment' to a function"
+  )
+})

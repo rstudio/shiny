@@ -148,7 +148,7 @@ exprToQuo <- function(expr, env = parent.frame(), quoted = FALSE) {
       # inject()ed quosure
       # do nothing
       expr
-    } else if (is.language(expr) || rlang::is_atomic(expr) || is.null(expr)) {
+    } else if (is.language(expr) || rlang::is_vector(expr) || is.null(expr)) {
       # Most common case...
       new_quosure(expr, env = env)
     } else {

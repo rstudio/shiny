@@ -200,7 +200,11 @@ on_load({
     val <- as.data.frame(lapply(val, unlist), stringsAsFactors = FALSE)
 
     # `val$datapath` should be a filename without a path, for security reasons.
-    if (!length(val$datapath) || any(basename(val$datapath) != val$datapath)) {
+    paths <- val$datapath
+    if (!length(paths) || anyNA(paths) || any(!nzchar(paths))) {
+      stop("Missing file input path.")
+    }
+    if (any(basename(paths) != paths)) {
       stop("Invalid '/' found in file input path.")
     }
 

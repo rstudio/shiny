@@ -109,6 +109,22 @@ test_that("all files from a bookmarked file input are restored", {
   expect_equal(contents, c("first", "second"))
 })
 
+test_that("one invalid filename rejects the whole bookmarked file input", {
+  ctx <- RestoreContext$new()
+  ctx$dir <- withr::local_tempdir()
+  writeLines("first", file.path(ctx$dir, "0.txt"))
+  invalid <- list(character(), "", c("0.txt", NA_character_), c("0.txt", "../1.txt"))
+  for (paths in invalid) {
+    session <- make_session()
+    value <- list(datapath = as.list(paths))
+    expect_error(
+      withRestoreContext(ctx, send_input(session, value, "doc:shiny.file")),
+      "file input path"
+    )
+    expect_null(doc_value(session))
+  }
+})
+
 test_that("a datapath the session wrote is accepted", {
   session <- make_session()
   owned <- upload_file(session)$datapath

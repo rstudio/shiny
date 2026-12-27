@@ -1,3 +1,7 @@
+# shiny (development version)
+
+* Server bookmarks now restore all files selected in a single `fileInput()`.
+
 # shiny 1.16.1
 
 ## Bug fixes

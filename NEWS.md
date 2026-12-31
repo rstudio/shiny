@@ -1,3 +1,9 @@
+# shiny (development version)
+
+## Bug fixes
+
+* Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (@shelbylevel #4479)
+
 # shiny 1.16.1
 
 ## Bug fixes

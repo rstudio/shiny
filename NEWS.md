@@ -1,5 +1,7 @@
 # shiny (development version)
 
+* The `reactivePoll()` help shows how to check for updates in response to a user action (#4369).
+
 ## Bug fixes
 
 * Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (@shelbylevel #4479)

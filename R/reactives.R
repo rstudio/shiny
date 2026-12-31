@@ -2120,6 +2120,11 @@ coerceToFunc <- function(x) {
 #' will be executed in a reactive context; therefore, they may read reactive
 #' values and reactive expressions.
 #'
+#' To check before the next scheduled poll, read a reactive value in
+#' `checkFunc` and update it in an event handler. When the reactive value
+#' changes, `checkFunc` runs again. `valueFunc` runs when the check result
+#' changes, and periodic polling continues.
+#'
 #' @param intervalMillis Approximate number of milliseconds to wait between
 #'   calls to `checkFunc`. This can be either a numeric value, or a
 #'   function that returns a numeric value.
@@ -2140,18 +2145,23 @@ coerceToFunc <- function(x) {
 #'
 #' @examples
 #' function(input, output, session) {
+#'   log_file <- "log.csv"
+#'   refresh <- reactiveVal(0L)
 #'
-#'   data <- reactivePoll(1000, session,
-#'     # This function returns the time that log_file was last modified
+#'   # Connect this handler to an actionButton with the input ID "refresh".
+#'   observeEvent(input$refresh, {
+#'     refresh(refresh() + 1L)
+#'   })
+#'
+#'   data <- reactivePoll(60000, session,
 #'     checkFunc = function() {
-#'       if (file.exists(log_file))
-#'         file.mtime(log_file)
-#'       else
-#'         ""
+#'       refresh()
+#'       file.mtime(log_file)
 #'     },
-#'     # This function returns the content of log_file
 #'     valueFunc = function() {
-#'       read.csv(log_file)
+#'       if (file.exists(log_file)) {
+#'         read.csv(log_file)
+#'       }
 #'     }
 #'   )
 #'

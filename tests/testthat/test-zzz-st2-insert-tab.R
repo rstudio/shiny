@@ -87,6 +87,7 @@ test_that("inserted tabs have unique final ids and valid relationships", {
   for (tab in tabs) {
     expect_equal(tab$href, paste0("#", tab$panelId))
     expect_equal(tab$controls, tab$panelId)
+    expect_equal(tab$tabId, paste0(tab$panelId, "-tab"))
     expect_equal(tab$labelledby, tab$tabId)
 
     expect_true(tab$controlsTargetExists)

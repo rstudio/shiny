@@ -64,6 +64,19 @@ test_that("dateInput() datesdisabled accepts Date objects", {
   )
 })
 
+test_that("dateInput() starts blank for an explicitly missing Date", {
+  blank <- expect_no_warning(dateInput("date", "Date:", value = as.Date(NA)))
+  expect_match(as.character(blank), "data-initial-date(?=[[:space:]>])", perl = TRUE)
+
+  default <- dateInput("date", "Date:")
+  expect_null(default$children[[2]]$attribs[["data-initial-date"]])
+
+  expect_warning(
+    dateInput("date", "Date:", value = "not a date"),
+    "Couldn't coerce the `value` argument"
+  )
+})
+
 test_that("unminified datepicker also loads its locales (#4439)", {
   withr::local_options(shiny.minified = TRUE)
   expect_equal(datePickerScripts(), "js/bootstrap-datepicker.min.js")

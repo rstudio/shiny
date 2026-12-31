@@ -70,6 +70,8 @@ Creates a text input which, when clicked on, brings up a calendar that
 the user can click on to select dates.
 }
 \details{
+Use \code{value = as.Date(NA)} to start with an empty input.
+
 The date \code{format} string specifies how the date will be displayed in
 the browser. It allows the following values:
 

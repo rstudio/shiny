@@ -3,6 +3,8 @@
 #' Creates a text input which, when clicked on, brings up a calendar that
 #' the user can click on to select dates.
 #'
+#' Use `value = as.Date(NA)` to start with an empty input.
+#'
 #' The date `format` string specifies how the date will be displayed in
 #' the browser. It allows the following values:
 #'
@@ -96,7 +98,9 @@ dateInput <- function(inputId, label, value = NULL, min = NULL, max = NULL,
   language = "en", width = NULL, autoclose = TRUE,
   datesdisabled = NULL, daysofweekdisabled = NULL) {
 
-  value <- dateYMD(value, "value")
+  if (!(inherits(value, "Date") && length(value) == 1L && is.na(value))) {
+    value <- dateYMD(value, "value")
+  }
   min <- dateYMD(min, "min")
   max <- dateYMD(max, "max")
   datesdisabled <- dateYMD(datesdisabled, "datesdisabled")

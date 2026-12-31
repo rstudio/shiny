@@ -31,6 +31,13 @@ that the former is for a single reactive value (like a variable), whereas the
 latter lets you conveniently use multiple reactive values by name (like a
 named list of variables). For a one-off reactive value, it's more natural to
 use \code{reactiveVal}. See the Examples section for an illustration.
+
+To reset an existing reactive value, call it with its initial value. For
+example, after \code{counter <- reactiveVal(0)}, call \code{counter(0)} to reset it.
+Assigning \code{counter <- reactiveVal(0)} again creates a separate reactive value
+and changes the binding for \code{counter} in that R environment. Existing reactive
+dependencies stay attached to the value each consumer last read. Each
+consumer records its dependencies again when it next runs.
 }
 \examples{
 

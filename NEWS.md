@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## Documentation
+
+* Clarified when `runApp()` serves files in `www/` and when app objects need `addResourcePath()` (#4366).
+
 ## Bug fixes
 
 * Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (@shelbylevel #4479)

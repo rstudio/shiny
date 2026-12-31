@@ -2,7 +2,7 @@
 
 ## Bug fixes
 
-* Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (thanks @shelbylevel, #4476, #4479)
+* Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (@shelbylevel #4479)
 
 # shiny 1.16.1
 

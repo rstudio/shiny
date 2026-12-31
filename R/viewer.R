@@ -32,7 +32,8 @@ paneViewer <- function(minHeight = NULL) {
 }
 
 #' @param dialogName The window title to display for the dialog.
-#' @param width,height The desired dialog width/height, in pixels.
+#' @param width,height The requested width and height of the dialog, in pixels.
+#'   The viewer may enforce a minimum size.
 #' @rdname viewer
 #' @export
 dialogViewer <- function(dialogName, width = 600, height = 600) {

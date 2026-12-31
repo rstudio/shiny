@@ -1,5 +1,9 @@
 # shiny (development version)
 
+## Documentation
+
+* Clarified that the viewer may enforce a minimum dialog size in `dialogViewer()` (#4530).
+
 ## Bug fixes
 
 * Tabs added with `nav_insert()` or `insertTab()` now have correct `aria-controls` and `aria-labelledby` attributes, so screen readers can tell which panel each tab controls. (@shelbylevel #4479)

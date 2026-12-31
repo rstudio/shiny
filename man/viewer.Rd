@@ -21,7 +21,8 @@ size. If \code{"maximize"}, use the maximum available vertical space.}
 
 \item{dialogName}{The window title to display for the dialog.}
 
-\item{width, height}{The desired dialog width/height, in pixels.}
+\item{width, height}{The requested width and height of the dialog, in pixels.
+The viewer may enforce a minimum size.}
 
 \item{browser}{See \code{\link[utils:browseURL]{utils::browseURL()}}.}
 }

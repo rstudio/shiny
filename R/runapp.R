@@ -594,6 +594,9 @@ startApp <- function(
 #' counterpart of [startApp()] — it is the counterpart of [runApp()],
 #' controlling its return value via `returnValue`.
 #'
+#' Calling `stopApp()` disconnects all user sessions connected to the running
+#' app instance.
+#'
 #' @param returnValue The value that should be returned from
 #'   [runApp()].
 #' @export

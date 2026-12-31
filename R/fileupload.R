@@ -74,6 +74,7 @@ FileUploadOperation <- R6Class(
       else
         .files <<- rbind(.files, row)
 
+      .parent$addOwnedPaths(filename)
       .currentFileData <<- file(filename, open='wb')
     },
     fileChunk = function(rawdata) {
@@ -98,7 +99,10 @@ FileUploadContext <- R6Class(
   private = list(
     basedir = character(0),
     operations = 'Map',
-    ids = character(0)  # Keep track of all ids used for file uploads
+    ids = character(0),  # Keep track of all ids used for file uploads
+    # Paths of every file this session wrote: uploads and files restored from a
+    # bookmark. Only these may appear as a file input's `datapath`.
+    ownedPaths = character(0)
   ),
   public = list(
     initialize = function(dir=tempdir()) {
@@ -123,6 +127,16 @@ FileUploadContext <- R6Class(
     },
     onJobFinished = function(jobId) {
       private$operations$remove(jobId)
+    },
+    addOwnedPaths = function(paths) {
+      private$ownedPaths <- c(private$ownedPaths, paths)
+    },
+    # Whether each of `paths` is a file this session wrote. An exact string
+    # match: clients send back the exact path the server gave them, and
+    # resolving a client path (e.g. with `normalizePath()`) would touch the
+    # filesystem; on Windows a UNC path would connect to that host.
+    owns = function(paths) {
+      is.character(paths) & paths %in% private$ownedPaths
     },
     # Remove the directories containing file uploads; this is to be called when
     # a session ends.

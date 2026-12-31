@@ -7,7 +7,14 @@
 
   .recalculating {
 
+    /*
+      Reserve the spinner's height only once the spinner appears, so quick
+      recalculations don't make short outputs grow and shrink (#4215). The
+      opacity transition repeats shiny.scss's, since this shorthand replaces it.
+    */
     min-height: var(--shiny-spinner-size, 32px);
+    transition: opacity 250ms ease 500ms, min-height 0s linear var(--shiny-spinner-delay, 1s);
+    transition-behavior: allow-discrete;
 
     &::after {
       position: absolute;
@@ -66,12 +73,13 @@
     }
 
     /*
-      Disable spinner on uiOutput() mainly because (for other reasons) it has
-      `display:contents`, which breaks the ::after positioning.
-      Note that, even if we could position it, we'd probably want to disable it
-      if it has recalculating children.
+      Only an *empty*, block uiOutput()/htmlOutput() gets a spinner. Once
+      populated, bslib gives it `display:contents` (no box to position the
+      spinner in), and it may contain nested outputs with their own spinners.
+      An empty inline (`<span>`) output has zero width, so a spinner would
+      spill over the surrounding text.
     */
-    &.shiny-html-output:not(.shiny-table-output)::after {
+    &.shiny-html-output:not(.shiny-table-output):is(:not(:empty), span)::after {
       display: none;
     }
   }
@@ -121,14 +129,30 @@
     @include shiny-page-busy;
   }
   // Hide the pulse if there are spinners on the page
-  // (Note: UI outputs don't get spinners)
-  &.shiny-busy:has(.recalculating:not(.shiny-html-output))::after {
+  // (Note: only empty block UI outputs get spinners, and hidden outputs'
+  // spinners can't be seen)
+  &.shiny-busy:has(.recalculating:not(.shiny-html-output):not(.shiny-output-hidden))::after {
     display: none;
   }
-  &.shiny-busy:has(.recalculating.shiny-table-output)::after {
+  &.shiny-busy:has(.recalculating.shiny-table-output:not(.shiny-output-hidden))::after {
+    display: none;
+  }
+  &.shiny-busy:has(.recalculating.shiny-html-output:empty:not(span):not(.shiny-output-hidden))::after {
+    display: none;
+  }
+  // Other packages' spinners (see the end of this file) count as spinners too,
+  // including on the UI outputs that don't get ours
+  &.shiny-busy:has(
+    :is(.shiny-spinner-output-container, .shiny-loader-output-container) > .recalculating:not(.shiny-output-hidden),
+    .recalculating.shinybusy-block:not(.shiny-output-hidden),
+    .recalculating:not(.shiny-output-hidden) > .waiter-overlay
+  )::after {
     display: none;
   }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {
+    display: none;
+  }
+  &.shiny-busy:has(#shinycssloaders-global-spinner)::after {
     display: none;
   }
 }
@@ -139,6 +163,10 @@
     @include shiny-page-busy;
   }
   &.shiny-busy:has(#shiny-disconnected-overlay)::after {
+    display: none;
+  }
+  // shinycssloaders::showPageSpinner() overlays the whole page
+  &.shiny-busy:has(#shinycssloaders-global-spinner)::after {
     display: none;
   }
 }
@@ -177,10 +205,15 @@
 }
 
 
-// Effectively disable the spinner when it's wrapped in shinycssloader::withSpinner()
-// since that's a sign our spinner isn't needed.
+// Effectively disable our spinner where another package shows its own:
+// shinycssloaders::withSpinner(), shinycustomloader::withLoader(),
+// shinybusy::add_loading_state(), and a waiter shown over an output (e.g.,
+// Waiter$new(id = ...) or autoWaiter()).
 // The reason this sets size to 0px instead of display:none is so, if someone
 // really wants to show the spinner, they can override this with a custom size.
-.shiny-spinner-output-container {
+.shiny-spinner-output-container,
+.shiny-loader-output-container,
+.shinybusy-block,
+:has(> .waiter-overlay) {
   --shiny-spinner-size: 0px;
 }

@@ -41,6 +41,21 @@
  *  3. Value
  *  4. Error
  *  5. {progress: {type: "binding"}}
+ *  6. Flush (the `values` message that ends the server's first round)
+ *
+ * Outputs listed in the browser's `init` message start at INITIAL (see
+ * markInitial()); all others start unscheduled, which the diagram above
+ * leaves out:
+ *
+ * +---------+   6   +-------------+  recalculating  +---------+
+ * | INITIAL +------>| unscheduled +---------------->| RUNNING |
+ * +---------+       +------+------+                 +---------+
+ *                          |
+ *                         5|
+ *                          v
+ *                   +-------------+
+ *                   | INVALIDATED |
+ *                   +-------------+
  */
 
 // The possible states of a given output.
@@ -53,6 +68,7 @@ enum OutputStates {
   Cancel = "cancel",
   Persistent = "persistent",
   Invalidated = "invalidated",
+  Unscheduled = "unscheduled",
 }
 
 // Server->client messages that have an impact on output progress state.
@@ -107,6 +123,15 @@ class OutputProgressReporter {
     this.changedOutputs = new Map();
   }
 
+  // Mark the outputs listed in a new session's `init` message. The server reads
+  // `init` before running any app code, so by the end of its first round it has
+  // started every one of these it's going to compute; the rest are unscheduled.
+  markInitial(names: Iterable<string>): void {
+    for (const name of names) {
+      this.#setState(name, OutputStates.Initial);
+    }
+  }
+
   // Returns whether the output is recalculating or not.
   isRecalculating(name: string): boolean {
     const state = this.#getState(name);
@@ -152,6 +177,7 @@ class OutputProgressReporter {
       switch (state) {
         case OutputStates.Initial:
         case OutputStates.Invalidated:
+        case OutputStates.Unscheduled:
           this.#setState(name, OutputStates.Running);
           break;
         default:
@@ -192,6 +218,10 @@ class OutputProgressReporter {
         case OutputStates.Idle:
           this.#setState(name, OutputStates.Cancel);
           break;
+        case OutputStates.Initial:
+          this.#setState(name, OutputStates.Unscheduled);
+          break;
+        case OutputStates.Unscheduled:
         case OutputStates.Value:
         case OutputStates.Error:
         case OutputStates.Cancel:
@@ -228,6 +258,7 @@ class OutputProgressReporter {
         case OutputStates.Cancel:
         case OutputStates.Persistent:
         case OutputStates.Idle:
+        case OutputStates.Unscheduled:
           this.#setState(id, OutputStates.Invalidated);
           break;
         default:
@@ -259,7 +290,7 @@ class OutputProgressReporter {
   }
 
   #getState(name: string): OutputStates {
-    return this.outputStates.get(name) ?? OutputStates.Initial;
+    return this.outputStates.get(name) ?? OutputStates.Unscheduled;
   }
 
   #setState(name: string, state: OutputStates): void {

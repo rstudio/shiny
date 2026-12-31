@@ -309,6 +309,16 @@ HandlerManager <- R6Class("HandlerManager",
     createHttpuvApp = function() {
       list(
         onHeaders = function(req) {
+          if (isWebSocketUpgrade(req)) {
+            action <- wsHandshakeOriginAction(req)
+            if (action != "allow") {
+              logCrossOriginOnce(req, action)
+            }
+            if (action == "reject") {
+              return(wsOriginRejectedResponse())
+            }
+          }
+
           maxSize <- getOption('shiny.maxRequestSize') %||% (5 * 1024 * 1024)
           if (maxSize <= 0)
             return(NULL)
@@ -362,6 +372,13 @@ HandlerManager <- R6Class("HandlerManager",
           loadSharedSecret()
         ),
         onWSOpen = function(ws) {
+          # httpuv (as of 1.6.17) completes the upgrade even after onHeaders
+          # has answered it with a 403, so a rejected handshake also has to
+          # be stopped here, before a handler can start a session for it.
+          if (wsHandshakeOriginAction(ws$request) == "reject") {
+            ws$close()
+            return(TRUE)
+          }
           return(wsHandlers$invoke(ws))
         }
       )

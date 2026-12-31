@@ -37,6 +37,7 @@ numericInput <- function(
   max = NA,
   step = NA,
   width = NULL,
+  placeholder = NULL,
   ...,
   updateOn = c("change", "blur")
 ) {
@@ -51,6 +52,7 @@ numericInput <- function(
     type = "number",
     class = "shiny-input-number form-control",
     value = formatNoSci(value),
+    placeholder = placeholder,
     `data-update-on` = updateOn
   )
   if (!is.na(min)) inputTag$attribs$min = min

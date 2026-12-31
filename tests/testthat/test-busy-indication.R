@@ -59,3 +59,19 @@ test_that("Can provide svg file for busyIndicatorOptions(spinner_type)", {
     busyIndicatorOptions(spinner_type = tmpsvg)
   )
 })
+
+test_that("busy indicators are on by default, and useBusyIndicators() can opt out", {
+  html <- as.character(renderPage(fluidPage(
+    tags$head(useBusyIndicators(spinners = FALSE, pulse = FALSE))
+  )))
+
+  enable <- "document.documentElement.dataset.shinyBusySpinners = 'true';"
+  disable <- "delete document.documentElement.dataset.shinyBusySpinners;"
+  expect_match(html, enable, fixed = TRUE)
+  expect_match(html, disable, fixed = TRUE)
+  # The app's own call must run after the default, even from tags$head().
+  expect_lt(
+    regexpr(enable, html, fixed = TRUE),
+    regexpr(disable, html, fixed = TRUE)
+  )
+})

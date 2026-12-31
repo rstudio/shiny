@@ -10,6 +10,7 @@ type NumberReceiveMessageData = {
   min?: string | null;
   max?: string | null;
   step?: string | null;
+  placeholder?: string | null;
 };
 
 function getLabelNode(el: NumberHTMLElement): JQuery<HTMLElement> {
@@ -61,6 +62,8 @@ class NumberInputBinding extends TextInputBindingBase {
     if (hasDefinedProperty(data, "min")) el.min = data.min ?? "";
     if (hasDefinedProperty(data, "max")) el.max = data.max ?? "";
     if (hasDefinedProperty(data, "step")) el.step = data.step ?? "";
+    if (hasDefinedProperty(data, "placeholder"))
+      el.placeholder = data.placeholder ?? "";
 
     await updateLabel(data.label, getLabelNode(el));
 
@@ -73,6 +76,7 @@ class NumberInputBinding extends TextInputBindingBase {
     min: number;
     max: number;
     step: number;
+    placeholder: string;
   } {
     return {
       label: getLabelNode(el).text(),
@@ -80,6 +84,7 @@ class NumberInputBinding extends TextInputBindingBase {
       min: Number(el.min),
       max: Number(el.max),
       step: Number(el.step),
+      placeholder: el.placeholder,
     };
   }
 }

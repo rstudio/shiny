@@ -41,6 +41,8 @@ Use `observe()` for actions with no return value: writing a file, calling
 restricts it to one trigger. `bindEvent(x, ...)` does the same but also
 works on `reactive()`/`render*()`, when a value must come back out.
 
+Return `invisible(NULL)` from `observe()` or `observeEvent()` if a later input must settle a promise the observer started.
+
 ```r
 library(shiny)
 
